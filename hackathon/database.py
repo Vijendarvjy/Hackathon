@@ -1,0 +1,249 @@
+import os
+import sqlite3
+from datetime import datetime
+
+from flask import g
+from werkzeug.security import generate_password_hash
+
+from .config import DATABASE, DEFAULT_EVALUATION_LEVEL, REGISTRATION_DEADLINE_KEY
+
+
+def get_db():
+    if "db" not in g:
+        os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
+        g.db = sqlite3.connect(DATABASE)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def close_db(exception):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def _create_evaluations_table(db):
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS evaluations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            registration_id INTEGER NOT NULL,
+            judge_id INTEGER NOT NULL,
+            round TEXT NOT NULL DEFAULT 'school',
+            problem_understanding INTEGER NOT NULL,
+            creativity INTEGER NOT NULL,
+            solution_usefulness INTEGER NOT NULL,
+            technology_use INTEGER NOT NULL,
+            teamwork INTEGER NOT NULL,
+            project_explanation INTEGER NOT NULL,
+            comments TEXT,
+            total_score REAL NOT NULL,
+            scoring_version INTEGER NOT NULL DEFAULT 2,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(registration_id, judge_id, round),
+            FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
+            FOREIGN KEY(judge_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+
+
+def init_db():
+    db = get_db()
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('admin', 'judge')),
+            name TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS registrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            registration_number TEXT UNIQUE NOT NULL,
+            team_type TEXT NOT NULL CHECK(team_type IN ('solo', 'group')),
+            track TEXT NOT NULL,
+            problem_title TEXT NOT NULL,
+            problem_description TEXT NOT NULL,
+            school_name TEXT NOT NULL,
+            leader_name TEXT NOT NULL,
+            leader_class TEXT NOT NULL,
+            leader_contact TEXT,
+            leader_email TEXT,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS team_members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            registration_id INTEGER NOT NULL,
+            member_name TEXT NOT NULL,
+            member_class TEXT NOT NULL,
+            FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS registration_rounds (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            registration_id INTEGER NOT NULL,
+            round TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'qualified', 'not_qualified')),
+            notes TEXT,
+            updated_at TEXT NOT NULL,
+            UNIQUE(registration_id, round),
+            FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """
+    )
+
+    _create_evaluations_table(db)
+
+    # Keep historical scores intact, but require re-evaluation under the weighted criteria.
+    eval_columns = {
+        row["name"] for row in db.execute("PRAGMA table_info(evaluations)").fetchall()
+    }
+    weighted_eval_columns = {
+        "problem_understanding",
+        "creativity",
+        "solution_usefulness",
+        "technology_use",
+        "teamwork",
+        "project_explanation",
+    }
+    if weighted_eval_columns.issubset(eval_columns) and "scoring_version" not in eval_columns:
+        db.execute(
+            "ALTER TABLE evaluations ADD COLUMN scoring_version INTEGER NOT NULL DEFAULT 1"
+        )
+        db.execute(
+            """
+            UPDATE evaluations SET
+                problem_understanding = ROUND(problem_understanding * 25.0 / 10),
+                creativity = ROUND(creativity * 20.0 / 10),
+                solution_usefulness = ROUND(solution_usefulness * 20.0 / 10),
+                technology_use = ROUND(technology_use * 15.0 / 10),
+                teamwork = ROUND(teamwork * 10.0 / 10),
+                project_explanation = ROUND(project_explanation * 10.0 / 10),
+                total_score =
+                    ROUND(problem_understanding * 25.0 / 10) +
+                    ROUND(creativity * 20.0 / 10) +
+                    ROUND(solution_usefulness * 20.0 / 10) +
+                    ROUND(technology_use * 15.0 / 10) +
+                    ROUND(teamwork * 10.0 / 10) +
+                    ROUND(project_explanation * 10.0 / 10),
+                scoring_version = 2
+            WHERE scoring_version = 1
+            """
+        )
+        eval_columns.add("scoring_version")
+    required_eval_columns = {
+        "round",
+        "problem_understanding",
+        "creativity",
+        "solution_usefulness",
+        "technology_use",
+        "teamwork",
+        "project_explanation",
+        "total_score",
+        "scoring_version",
+    }
+    if not required_eval_columns.issubset(eval_columns):
+        legacy_table = "evaluations_legacy"
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (legacy_table,),
+        ).fetchone():
+            legacy_table = "evaluations_legacy_previous"
+        db.execute(f"ALTER TABLE evaluations RENAME TO {legacy_table}")
+        _create_evaluations_table(db)
+
+    # Seed default admin and judge accounts if missing
+    now = datetime.utcnow().isoformat(timespec="seconds")
+    existing_admin = db.execute(
+        "SELECT id FROM users WHERE username = ?", ("admin",)
+    ).fetchone()
+    if not existing_admin:
+        db.execute(
+            "INSERT INTO users (username, password_hash, role, name, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("admin", generate_password_hash("admin123"), "admin", "Administrator", now),
+        )
+    existing_judge = db.execute(
+        "SELECT id FROM users WHERE username = ?", ("judge",)
+    ).fetchone()
+    if not existing_judge:
+        db.execute(
+            "INSERT INTO users (username, password_hash, role, name, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("judge", generate_password_hash("judge123"), "judge", "Demo Judge", now),
+        )
+
+    db.execute(
+        """
+        INSERT OR IGNORE INTO registration_rounds (registration_id, round, status, updated_at)
+        SELECT id, ?, 'pending', ? FROM registrations
+        """,
+        (DEFAULT_EVALUATION_LEVEL, now),
+    )
+    db.commit()
+
+
+def get_setting(key, default=None):
+    db = get_db()
+    row = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(key, value):
+    db = get_db()
+    db.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+    db.commit()
+
+
+def delete_setting(key):
+    db = get_db()
+    db.execute("DELETE FROM settings WHERE key = ?", (key,))
+    db.commit()
+
+
+def get_registration_deadline():
+    value = get_setting(REGISTRATION_DEADLINE_KEY)
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def is_registration_open():
+    deadline = get_registration_deadline()
+    if deadline is None:
+        return True
+    return datetime.utcnow() <= deadline
+
+
+def generate_registration_number():
+    db = get_db()
+    year = datetime.utcnow().year
+    prefix = f"AIH-{year}-"
+    row = db.execute(
+        "SELECT registration_number FROM registrations WHERE registration_number LIKE ? ORDER BY id DESC LIMIT 1",
+        (f"{prefix}%",),
+    ).fetchone()
+    if row:
+        try:
+            last_seq = int(row["registration_number"].split("-")[-1])
+        except (ValueError, IndexError):
+            last_seq = 0
+    else:
+        last_seq = 0
+    return f"{prefix}{last_seq + 1:04d}"

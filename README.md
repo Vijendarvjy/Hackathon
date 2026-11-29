@@ -91,7 +91,14 @@ Admins can create additional judge accounts from **Admin Dashboard → Manage Ju
 
 ## Project structure
 
-- `app.py` – Flask application, routes, database initialization, and configuration
+- `app.py` – WSGI and development-server entry point
+- `hackathon/application.py` – Flask application setup and request hooks
+- `hackathon/config.py` – database path, tracks, judging criteria, and evaluation rounds
+- `hackathon/database.py` – SQLite connection, schema initialization, and settings helpers
+- `hackathon/auth.py` – authentication and role-checking helpers
+- `hackathon/routes/public.py` – public pages, registration, and login routes
+- `hackathon/routes/admin.py` – admin dashboard and management routes
+- `hackathon/routes/judge.py` – judge dashboard and evaluation routes
 - `requirements.txt` – Python dependencies
 - `templates/` – HTML templates (home, registration, admin, judge, evaluation)
 - `static/style.css` – styles
@@ -99,7 +106,7 @@ Admins can create additional judge accounts from **Admin Dashboard → Manage Ju
 
 ## Notes / customization
 
-- Judging parameters and theme/track text are defined as constants near the top of `app.py` for easy customization. Group size is unlimited, with at least two students per team.
+- Judging parameters, theme/track text, and evaluation rounds are defined in `hackathon/config.py` for easy customization. Group size is unlimited, with at least two students per team.
 - Set a secure `SECRET_KEY` environment variable for production-like use.
 - For a real deployment, use a production WSGI server and secure credential management.
 
@@ -109,7 +116,7 @@ This repo includes a Render Blueprint for deploying the full Flask app:
 
 - [render.yaml](render.yaml) - Render web service config
 - [requirements.txt](requirements.txt) - includes `gunicorn` for production serving
-- `DATABASE_PATH` env var support in [app.py](app.py) for optional persistent-disk SQLite
+- `DATABASE_PATH` env var support in [hackathon/config.py](hackathon/config.py) for optional persistent-disk SQLite
 
 ### Deploy steps
 

@@ -1,0 +1,224 @@
+from datetime import datetime
+
+from flask import flash, redirect, render_template, request, session, url_for
+
+from ..application import app
+from ..auth import authenticate
+from ..config import DEFAULT_EVALUATION_LEVEL, EVALUATION_LEVELS, TRACKS
+from ..database import (
+    generate_registration_number,
+    get_db,
+    get_registration_deadline,
+    is_registration_open,
+)
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/track", methods=["GET", "POST"])
+def track_hackathon():
+    registration_number = ""
+    registration = None
+    round_statuses = []
+
+    if request.method == "POST":
+        registration_number = (request.form.get("registration_number") or "").strip().upper()
+    else:
+        registration_number = (request.args.get("registration_number") or "").strip().upper()
+
+    if registration_number:
+        db = get_db()
+        registration = db.execute(
+            "SELECT * FROM registrations WHERE UPPER(registration_number) = ?",
+            (registration_number,),
+        ).fetchone()
+        if registration:
+            statuses = {
+                row["round"]: row["status"]
+                for row in db.execute(
+                    "SELECT round, status FROM registration_rounds WHERE registration_id = ?",
+                    (registration["id"],),
+                ).fetchall()
+            }
+            for level in EVALUATION_LEVELS:
+                status = statuses.get(level["key"])
+                round_statuses.append({
+                    "label": level["label"],
+                    "status": status or "not_started",
+                })
+        else:
+            flash("No registration was found for that registration number.", "error")
+
+    return render_template(
+        "track.html",
+        registration_number=registration_number,
+        registration=registration,
+        round_statuses=round_statuses,
+    )
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    registration_open = is_registration_open()
+    deadline = get_registration_deadline()
+    if request.method == "POST":
+        if not registration_open:
+            flash("Registration deadline has passed. New registrations are closed.", "error")
+            return render_template("register.html", form=request.form)
+        team_type = (request.form.get("team_type") or "").strip()
+        track = (request.form.get("track") or "").strip()
+        problem_title = (request.form.get("problem_title") or "").strip()
+        problem_description = (request.form.get("problem_description") or "").strip()
+        school_name = (request.form.get("school_name") or "").strip()
+        leader_name = (request.form.get("leader_name") or "").strip()
+        leader_class = (request.form.get("leader_class") or "").strip()
+        leader_contact = (request.form.get("leader_contact") or "").strip()
+        leader_email = (request.form.get("leader_email") or "").strip()
+
+        errors = []
+        if team_type != "group":
+            errors.append("Only group registrations are accepted. Please register as a group.")
+        valid_track_names = {t["name"] for t in TRACKS}
+        if track not in valid_track_names:
+            errors.append("Please select a valid track.")
+        if not problem_title:
+            errors.append("Problem/solution title is required.")
+        if not problem_description:
+            errors.append("Problem description is required.")
+        if not school_name:
+            errors.append("School name is required.")
+        if not leader_name:
+            errors.append("Leader/student name is required.")
+        if not leader_class:
+            errors.append("Leader/student class is required.")
+
+        members = []
+        if team_type == "group":
+            member_indices = set()
+            for key in request.form.keys():
+                if key.startswith("member_") and key.endswith("_name"):
+                    middle = key[len("member_") : -len("_name")]
+                    if middle.isdigit():
+                        member_indices.add(int(middle))
+            for i in sorted(member_indices):
+                name = (request.form.get(f"member_{i}_name") or "").strip()
+                cls = (request.form.get(f"member_{i}_class") or "").strip()
+                if name or cls:
+                    if not name or not cls:
+                        errors.append(f"Member {i}: please provide both name and class, or leave both blank.")
+                    else:
+                        members.append((name, cls))
+            # Group registration must include at least one additional member besides the leader.
+            if len(members) < 1:
+                errors.append("Group registration must include at least one additional member besides the leader.")
+
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_template(
+                "register.html",
+                form=request.form,
+            )
+
+        db = get_db()
+        reg_no = generate_registration_number()
+        now = datetime.utcnow().isoformat(timespec="seconds")
+        cur = db.execute(
+            """
+            INSERT INTO registrations
+            (registration_number, team_type, track, problem_title, problem_description,
+             school_name, leader_name, leader_class, leader_contact, leader_email, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                reg_no,
+                team_type,
+                track,
+                problem_title,
+                problem_description,
+                school_name,
+                leader_name,
+                leader_class,
+                leader_contact or None,
+                leader_email or None,
+                now,
+            ),
+        )
+        reg_id = cur.lastrowid
+        for m_name, m_class in members:
+            db.execute(
+                "INSERT INTO team_members (registration_id, member_name, member_class) VALUES (?, ?, ?)",
+                (reg_id, m_name, m_class),
+            )
+        db.execute(
+            "INSERT OR IGNORE INTO registration_rounds (registration_id, round, status, updated_at) VALUES (?, ?, 'pending', ?)",
+            (reg_id, DEFAULT_EVALUATION_LEVEL, now),
+        )
+        db.commit()
+        return redirect(url_for("register_success", reg_no=reg_no))
+
+    return render_template("register.html", form={})
+
+
+@app.route("/register/success/<reg_no>")
+def register_success(reg_no):
+    db = get_db()
+    reg = db.execute(
+        "SELECT * FROM registrations WHERE registration_number = ?", (reg_no,)
+    ).fetchone()
+    if not reg:
+        flash("Registration not found.", "error")
+        return redirect(url_for("index"))
+    members = db.execute(
+        "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+        (reg["id"],),
+    ).fetchall()
+    return render_template("register_success.html", registration=reg, members=members)
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        user = authenticate(username, password, "admin")
+        if user:
+            session["user"] = {
+                "id": user["id"],
+                "username": user["username"],
+                "role": user["role"],
+                "name": user["name"],
+            }
+            flash("Welcome, admin.", "success")
+            return redirect(url_for("admin_dashboard"))
+        flash("Invalid admin credentials.", "error")
+    return render_template("login.html", role="admin")
+
+
+@app.route("/judge/login", methods=["GET", "POST"])
+def judge_login():
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        user = authenticate(username, password, "judge")
+        if user:
+            session["user"] = {
+                "id": user["id"],
+                "username": user["username"],
+                "role": user["role"],
+                "name": user["name"],
+            }
+            flash(f"Welcome, {user['name']}.", "success")
+            return redirect(url_for("judge_dashboard"))
+        flash("Invalid judge credentials.", "error")
+    return render_template("login.html", role="judge")
+
+
+@app.route("/logout")
+def logout():
+    session.pop("user", None)
+    flash("You have been logged out.", "success")
+    return redirect(url_for("index"))
