@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Track Hackathon Status{% endblock %}
+{% block content %}
+  <section class="section">
+    <h2>Track Hackathon Status</h2>
+    <p class="muted">Enter the registration number shown after successful registration.</p>
+    <form method="post" action="{{ url_for('track_hackathon') }}" class="card tracking-form">
+      <div class="field">
+        <label for="registration_number">Registration number</label>
+        <input
+          id="registration_number"
+          name="registration_number"
+          type="text"
+          value="{{ registration_number }}"
+          placeholder="Example: AIH-2026-0001"
+          required
+        >
+      </div>
+      <button type="submit" class="btn">Check Status</button>
+    </form>
+  </section>
+
+  {% if registration %}
+    <section class="card section">
+      <h3>{{ registration.problem_title }}</h3>
+      <p><strong>Registration no:</strong> <span class="reg-number">{{ registration.registration_number }}</span></p>
+      <p><strong>Team / Leader:</strong> {{ registration.team_type|capitalize }} / {{ registration.leader_name }}</p>
+      <p><strong>School:</strong> {{ registration.school_name }}</p>
+      <p><strong>Track:</strong> {{ registration.track }}</p>
+
+      <div class="stage-list">
+        {% for stage in round_statuses %}
+          <div class="stage-item">
+            <div>
+              <strong>{{ stage.label }}</strong>
+            </div>
+            <div>
+              {% if stage.status == 'qualified' %}
+                <span class="badge done">Qualified</span>
+              {% elif stage.status == 'not_qualified' %}
+                <span class="badge not-qualified">Not Qualified</span>
+              {% elif stage.status == 'pending' %}
+                <span class="badge pending">Pending / Under Evaluation</span>
+              {% else %}
+                <span class="badge pending">Not Reached</span>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    {% if results_announced %}
+      <section class="card section results-announcement">
+        <p class="eyebrow">Official Announcement</p>
+        <h2>{{ results_title }}</h2>
+        {% if results_message %}<p>{{ results_message }}</p>{% endif %}
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

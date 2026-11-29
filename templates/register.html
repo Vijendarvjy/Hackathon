@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Student Registration - AI Hackathon{% endblock %}
+{% block title %}Student Registration - Hackathon{% endblock %}
 {% block content %}
   <section class="section">
     <h2>Student Registration</h2>
-    <p class="muted">Register as <strong>solo</strong> or as a <strong>group</strong> of any size. A unique registration number will be generated after submission.</p>
+    <p class="muted">Register as a <strong>group</strong> of two or more students. A unique registration number will be generated after submission.</p>
     {% if registration_deadline %}
       <p class="muted">
         <strong>Registration deadline:</strong> {{ registration_deadline.strftime('%d %b %Y, %I:%M %p') }}
@@ -36,15 +36,9 @@
     <form method="post" class="card">
       <fieldset>
         <legend>Participation Details</legend>
+        <input type="hidden" name="team_type" value="group">
+        <p class="muted"><strong>Registration type:</strong> Group</p>
         <div class="inline">
-          <div class="field">
-            <label for="team_type">Registration type *</label>
-            <select id="team_type" name="team_type" required>
-              <option value="">-- Select --</option>
-              <option value="solo" {% if form.get('team_type') == 'solo' %}selected{% endif %}>Solo</option>
-              <option value="group" {% if form.get('team_type') == 'group' %}selected{% endif %}>Group</option>
-            </select>
-          </div>
           <div class="field">
             <label for="track">Track *</label>
             <select id="track" name="track" required>
@@ -72,7 +66,7 @@
       </fieldset>
 
       <fieldset>
-        <legend>School &amp; Team Leader / Solo Student</legend>
+        <legend>School &amp; Team Leader</legend>
         <div class="field">
           <label for="school_name">School name *</label>
           <input type="text" id="school_name" name="school_name" value="{{ form.get('school_name', '') }}" required>
@@ -100,7 +94,7 @@
       </fieldset>
 
       <fieldset id="group-members-fieldset">
-        <legend>Group Members (only for group registration)</legend>
+        <legend>Group Members</legend>
         <p class="help">For group registrations, add at least 1 additional member besides the leader. You can add as many members as needed. Leave an unused member row blank or remove it.</p>
         <div id="members-container">
           {% for i in member_indices %}
@@ -136,8 +130,6 @@
     (function () {
       var container = document.getElementById('members-container');
       var addBtn = document.getElementById('add-member');
-      var teamType = document.getElementById('team_type');
-      var fieldset = document.getElementById('group-members-fieldset');
 
       function getNextIndex() {
         var rows = container.querySelectorAll('.member-row');
@@ -192,15 +184,6 @@
         }
       });
 
-      function toggleMembers() {
-        if (teamType.value === 'solo') {
-          fieldset.style.opacity = '0.6';
-        } else {
-          fieldset.style.opacity = '1';
-        }
-      }
-      teamType.addEventListener('change', toggleMembers);
-      toggleMembers();
     })();
   </script>
 {% endblock %}

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}AI Hackathon{% endblock %}</title>
+  <title>{% block title %}Hackathon{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -12,7 +12,7 @@
       <div class="brand">
         <img src="{{ url_for('static', filename='images/nirmaan-logo.png') }}" alt="Nirmaan logo" class="site-logo">
         <div class="brand-text">
-          <h1>AI Hackathon for School Students</h1>
+          <h1>Hackathon for School Students</h1>
           <p class="tagline">{{ theme_title }}</p>
         </div>
       </div>
@@ -23,8 +23,7 @@
           <a href="{{ url_for('judge_dashboard') }}">Judge Panel</a>
           <a href="{{ url_for('logout') }}">Logout</a>
         {% else %}
-          <a href="{{ url_for('index') }}">Home</a>
-          <a href="{{ url_for('register') }}">Register</a>
+          <a href="{{ url_for('track_hackathon') }}">Track Status</a>
         {% endif %}
       </nav>
     </div>

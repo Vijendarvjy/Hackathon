@@ -1,9 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Admin Dashboard - AI Hackathon{% endblock %}
+{% block title %}Admin Dashboard - Hackathon{% endblock %}
 {% block content %}
   <section class="section">
     <h2>Admin Dashboard</h2>
     <p class="muted">Manage registrations, judges, and four-level evaluations.</p>
+    {% if legacy_evaluation_count %}
+      <div class="flash info">
+        {{ legacy_evaluation_count }} evaluation{{ 's' if legacy_evaluation_count != 1 else '' }} from the previous criteria set have been preserved in the database archive. Ask judges to re-evaluate those teams using the new weighted criteria.
+      </div>
+    {% endif %}
 
     <div class="stats">
       <div class="stat stat-color-1"><div class="num">{{ stats.total_registrations }}</div><div>Total registrations</div></div>
@@ -17,6 +22,58 @@
       <a class="btn" href="{{ url_for('admin_judges') }}">Manage Judges</a>
       <a class="btn" href="{{ url_for('admin_export_registrations_csv', **reg_filters) }}" style="background: #1d6f42;">Export Registrations (CSV)</a>
       <a class="btn secondary" href="{{ url_for('index') }}">View Public Site</a>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Registrations by Theme</h2>
+    <p class="muted">Theme-wise registrations and progress in {{ selected_round_info.short_label }}. Select a theme to view its teams.</p>
+    <div class="theme-registration-chart card">
+      {% for track in tracks %}
+        {% set theme_stats = track_counts.get(track.name, {}) %}
+        {% set registration_count = theme_stats.get('registrations', 0) %}
+        {% set bar_width = (registration_count / track_registration_max * 100) if track_registration_max else 0 %}
+        <div class="theme-chart-row">
+          <div class="theme-chart-label">
+            <span>{{ track.name }}</span>
+            <strong>{{ registration_count }}</strong>
+          </div>
+          <div
+            class="theme-chart-track"
+            role="progressbar"
+            aria-label="{{ registration_count }} registration{{ '' if registration_count == 1 else 's' }} for {{ track.name }}"
+            aria-valuemin="0"
+            aria-valuemax="{{ track_registration_max if track_registration_max else 1 }}"
+            aria-valuenow="{{ registration_count }}"
+          >
+            <span style="width: {{ bar_width }}%;"></span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="grid tracks">
+      {% for track in tracks %}
+        {% set theme_stats = track_counts.get(track.name, {}) %}
+        <a
+          class="card track-card theme-dashboard-card track-color-{{ loop.index }}"
+          href="{{ url_for('admin_dashboard', round=selected_round, reg_round='all', track=track.name, team_type='all', q='') }}#all-registrations"
+          style="text-decoration:none;"
+        >
+          <div class="track-art track-art-{{ loop.index }}" aria-hidden="true"></div>
+          <h3>{{ track.name }}</h3>
+          <div class="theme-dashboard-body">
+            <p class="theme-registration-count">
+              <strong>{{ theme_stats.get('registrations', 0) }}</strong>
+              <span>team{{ '' if theme_stats.get('registrations', 0) == 1 else 's' }} registered</span>
+            </p>
+            <div class="theme-dashboard-stats">
+              <span><strong>{{ theme_stats.get('evaluated', 0) }}</strong> evaluated</span>
+              <span><strong>{{ theme_stats.get('qualified', 0) }}</strong> qualified</span>
+            </div>
+            <span class="btn small secondary">View theme registrations</span>
+          </div>
+        </a>
+      {% endfor %}
     </div>
   </section>
 
@@ -42,6 +99,26 @@
           <span class="muted">No deadline set - registrations are open.</span>
         {% endif %}
       </div>
+    </form>
+  </section>
+
+  <section class="section">
+    <h2>Results Announcement</h2>
+    <p class="muted">Publish an official result announcement on the public main page and tracking page.</p>
+    <form method="post" action="{{ url_for('admin_set_results_announcement') }}" class="card" style="max-width: 42rem;">
+      <label class="inline">
+        <input type="checkbox" name="results_announced" value="true" {% if results_announced %}checked{% endif %}>
+        Publish results to the public site
+      </label>
+      <div class="field" style="margin-top:1rem;">
+        <label for="results_title">Announcement title</label>
+        <input id="results_title" name="results_title" type="text" value="{{ results_title }}">
+      </div>
+      <div class="field">
+        <label for="results_message">Announcement message</label>
+        <textarea id="results_message" name="results_message">{{ results_message }}</textarea>
+      </div>
+      <button type="submit" class="btn">Save Announcement</button>
     </form>
   </section>
 
@@ -74,7 +151,7 @@
 
   <section class="section">
     <h2>{{ selected_round_info.label }} - Evaluation Results</h2>
-    <p class="muted">Scores are averaged across judge evaluations submitted for this round (max total {{ judging_parameters|length * 10 }}). Qualifying a team moves it to the next round.</p>
+    <p class="muted">Criterion scores are points up to each weight; totals are averaged across judges (maximum {{ max_total_score }} points). Qualifying a team moves it to the next round.</p>
     <div class="actions">
       {% for level in evaluation_levels %}
         <a class="btn {% if selected_round != level.key %}secondary{% endif %}" href="{{ url_for('admin_dashboard', round=level.key) }}">{{ level.short_label }}</a>
@@ -90,11 +167,12 @@
             <th>Round Status</th>
             <th>Judges</th>
             <th>Avg Total</th>
-            <th>Avg: Problem</th>
-            <th>Avg: Solution</th>
-            <th>Avg: Creativity</th>
-            <th>Avg: Feasibility</th>
-            <th>Avg: Presentation</th>
+            <th>Avg: Problem /25</th>
+            <th>Avg: Creativity /20</th>
+            <th>Avg: Usefulness /20</th>
+            <th>Avg: Technology /15</th>
+            <th>Avg: Teamwork /10</th>
+            <th>Avg: Explanation /10</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -116,10 +194,11 @@
               <td>{{ r.eval_count or 0 }}</td>
               <td>{% if r.avg_total is not none %}<strong>{{ "%.2f"|format(r.avg_total) }}</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
               <td>{{ "%.2f"|format(r.avg_problem_understanding) if r.avg_problem_understanding is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_solution_relevance) if r.avg_solution_relevance is not none else "—" }}</td>
               <td>{{ "%.2f"|format(r.avg_creativity) if r.avg_creativity is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_feasibility) if r.avg_feasibility is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_presentation) if r.avg_presentation is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.avg_solution_usefulness) if r.avg_solution_usefulness is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.avg_technology_use) if r.avg_technology_use is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.avg_teamwork) if r.avg_teamwork is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.avg_project_explanation) if r.avg_project_explanation is not none else "—" }}</td>
               <td>
                 <div class="actions" style="gap:0.25rem;">
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
@@ -141,16 +220,16 @@
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="12" class="muted">No teams in this round yet.</td></tr>
+            <tr><td colspan="13" class="muted">No teams in this round yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" id="all-registrations">
     <h2>All Registrations{% if selected_reg_round_info %} - {{ selected_reg_round_info.short_label }}{% endif %}</h2>
-    <p class="muted">Filter registrations and export the filtered data as Excel or CSV.</p>
+    <p class="muted">Filter registrations and export the filtered data as CSV.</p>
     <form method="get" action="{{ url_for('admin_dashboard') }}" class="card" style="margin-bottom:1rem;">
       <input type="hidden" name="round" value="{{ selected_round }}">
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem;">
@@ -188,7 +267,6 @@
       <div class="actions" style="margin-top:0.75rem;">
         <button type="submit" class="btn">Apply Filters</button>
         <a class="btn secondary" href="{{ url_for('admin_dashboard', round=selected_round) }}">Clear</a>
-        <a class="btn" href="{{ url_for('admin_export_registrations', **reg_filters) }}" style="background: var(--accent);">Export Excel</a>
         <a class="btn" href="{{ url_for('admin_export_registrations_csv', **reg_filters) }}" style="background: #1d6f42;">Export CSV</a>
       </div>
     </form>
@@ -206,6 +284,7 @@
             <th>Members</th>
             <th>Contact</th>
             <th>Registered at (UTC)</th>
+            <th>Participants</th>
           </tr>
         </thead>
         <tbody>
@@ -234,9 +313,10 @@
                 {% if not reg.leader_contact and not reg.leader_email %}<span class="muted">—</span>{% endif %}
               </td>
               <td>{{ reg.created_at }}</td>
+              <td><a class="btn small" href="{{ url_for('admin_manage_team', registration_id=reg.id) }}">Manage Team</a></td>
             </tr>
           {% else %}
-            <tr><td colspan="10" class="muted">No registrations yet.</td></tr>
+            <tr><td colspan="11" class="muted">No registrations yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>

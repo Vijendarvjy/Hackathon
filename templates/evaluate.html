@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Evaluate {{ registration.registration_number }} - {{ round_info.short_label }} - AI Hackathon{% endblock %}
+{% block title %}Evaluate {{ registration.registration_number }} - {{ round_info.short_label }} - Hackathon{% endblock %}
 {% block content %}
   <section class="section">
     <h2>Evaluate Registration: {{ registration.registration_number }}</h2>
@@ -36,8 +36,8 @@
 
   <section class="section">
     <div class="card">
-      <h3>Scoring ({{ min_score }} to {{ max_score }} per parameter)</h3>
-      <p class="muted">Enter a score for each of the five parameters. You can submit now and update later if needed.</p>
+      <h3>Scoring ({{ max_total_score }} points total)</h3>
+      <p class="muted">Enter points directly for each criterion, up to its percentage weight. The criterion points add up to a total out of {{ max_total_score }}. You can submit now and update later if needed.</p>
 
       <form method="post">
         <div class="score-grid">
@@ -45,10 +45,10 @@
             {% set val = existing[p.key] if existing else '' %}
             <div class="score-card">
               <span class="score-number" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span>
-              <h4>{{ p.label }}</h4>
+              <h4>{{ p.label }} <span class="weight-label">({{ p.weight }}% · max {{ p.weight }} pts)</span></h4>
               <p>{{ p.description }}</p>
-              <label for="{{ p.key }}">Score ({{ min_score }}-{{ max_score }}) *</label>
-              <input type="number" id="{{ p.key }}" name="{{ p.key }}" min="{{ min_score }}" max="{{ max_score }}" required value="{{ val }}">
+              <label for="{{ p.key }}">Points ({{ min_score }}-{{ p.weight }}) *</label>
+              <input type="number" id="{{ p.key }}" name="{{ p.key }}" min="{{ min_score }}" max="{{ p.weight }}" step="1" required value="{{ val }}">
             </div>
           {% endfor %}
         </div>

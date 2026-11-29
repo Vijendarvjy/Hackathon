@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Judge Panel - AI Hackathon{% endblock %}
+{% block title %}Judge Panel - Hackathon{% endblock %}
 {% block content %}
   <section class="section">
     <h2>Judge Panel</h2>
@@ -63,7 +63,7 @@
               <td>
                 {% if r.evaluation_id %}
                   <span class="badge done">Evaluated</span><br>
-                  <span class="muted">Total: {{ r.total_score }}/{{ judging_parameters|length * 10 }}</span>
+                  <span class="muted">Weighted total: {{ "%.1f"|format(r.total_score) }}/{{ max_total_score }}</span>
                 {% else %}
                   <span class="badge pending">Pending</span>
                 {% endif %}

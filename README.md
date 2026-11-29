@@ -1,6 +1,6 @@
-# AI Hackathon Website (School Students)
+# Hackathon Website (School Students)
 
-A simple, working website for a school AI Hackathon under the theme **"Meri Samasya, Mera Samadhan" (My Problem, My Solution)**.
+A simple, working website for a school Hackathon under the theme **"Meri Samasya, Mera Samadhan" (My Problem, My Solution)**.
 
 Students solve a real problem from their own home, school, or village. Judges reward thinking about the problem over technical polish.
 
@@ -8,15 +8,17 @@ Students solve a real problem from their own home, school, or village. Judges re
 
 - **Public pages**
   - Home page with theme, tracks/example problems, and judging parameters
-  - Student registration (solo or group) with a unique auto-generated **registration number**
+  - Group registration (two or more students) with a unique auto-generated **registration number**
 - **Admin login**
   - Dashboard with registration stats
+  - Theme-wise registration, evaluation, and qualification dashboard with filtered team lists
   - View all registrations (team details, members, problem/solution)
   - View evaluation results (average total and per-parameter scores across judges)
-  - Manage/create judge accounts
+  - Add, update, and remove team leaders and members
+  - Add, update, reset passwords, and delete judge accounts
 - **Judge panel login**
   - View assigned/available registrations and evaluation status
-  - Evaluate each registration on **five parameters** (1–10 each) with optional comments
+  - Evaluate each registration against **six weighted criteria** (1–10 each) with optional comments
   - Submit or update evaluations
 
 ## Tracks included
@@ -28,22 +30,27 @@ Students solve a real problem from their own home, school, or village. Judges re
 - Inclusion and girls’ safety
 - AI for good (optional, Class 8-9)
 
-## Judging parameters (5)
+## Judging criteria
 
-Each parameter is scored from **1 to 10** (max total 50 per judge):
+Each criterion awards points up to its percentage weight, for a total out of 100:
 
-1. **Problem Understanding** – clarity and depth of understanding of the real-life problem (Meri Samasya)
-2. **Solution Relevance & Impact** – how well the solution addresses the problem and benefits the community (Mera Samadhan)
-3. **Creativity & Innovation** – originality and thoughtful approach
-4. **Feasibility & Implementation** – practicality and realistic implementation/demonstration
-5. **Presentation & Explanation** – clarity of communication and ability to discuss limitations or improvements
+1. **Understanding of the real problem (25%)** – including talking to people affected
+2. **Creativity and originality (20%)**
+3. **Whether the solution works and is useful to its users (20%)**
+4. **Use of technology (15%)** – relative to age and resources
+5. **Teamwork and each member’s understanding (10%)**
+6. **Explaining the project and what they learned (10%)**
+
+Judges enter up to 25, 20, 20, 15, 10, and 10 points for criteria 1–6 respectively. The criterion points add directly to the final score.
+
+Existing evaluations made under the previous criteria are preserved in the database archive and must be re-entered under the new criteria.
 
 ## Registration rules (as implemented)
 
-- **Type:** Solo or Group
-- **Group size:** **any number** of members (group registrations must include at least one additional member besides the leader; there is no upper limit)
+- **Type:** Group only
+- **Group size:** **two or more** students (the team must include at least one member besides the leader; there is no upper limit)
 - **Registration number:** auto-generated unique number on successful submission (format: `AIH-<year>-<sequence>`, e.g. `AIH-2026-0001`)
-- Captures track, project/solution title and description, school, leader/student details, and optional group member details/contact info
+- Captures track, project/solution title and description, school, team leader details, and group member details/contact info
 
 ## Tech stack
 
@@ -92,7 +99,7 @@ Admins can create additional judge accounts from **Admin Dashboard → Manage Ju
 
 ## Notes / customization
 
-- Judging parameters and theme/track text are defined as constants near the top of `app.py` for easy customization. Group size is unlimited (solo or group with any number of members).
+- Judging parameters and theme/track text are defined as constants near the top of `app.py` for easy customization. Group size is unlimited, with at least two students per team.
 - Set a secure `SECRET_KEY` environment variable for production-like use.
 - For a real deployment, use a production WSGI server and secure credential management.
 

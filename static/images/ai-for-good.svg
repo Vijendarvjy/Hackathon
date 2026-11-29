@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="20" y1="0" x2="620" y2="260" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#DCDFFF"/>
+      <stop offset="1" stop-color="#BFC8F5"/>
+    </linearGradient>
+    <linearGradient id="brain" x1="253" y1="58" x2="389" y2="198" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9B8CFF"/>
+      <stop offset="1" stop-color="#6258C9"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h640v260H0z"/>
+  <circle cx="512" cy="52" r="24" fill="#FFF1BB"/>
+  <path d="M0 211c112-35 221-33 320 1 103-38 211-43 320-13v61H0z" fill="#A1AEE3"/>
+  <path d="M320 78c-7-22-28-34-48-27-20 7-29 27-23 46-22 4-34 25-26 46 3 9 10 16 19 20-7 19 4 39 23 44 14 4 29-2 37-14 8 12 23 18 37 14 19-5 30-25 23-44 9-4 16-11 19-20 8-21-4-42-26-46 6-19-3-39-23-46-20-7-41 5-48 27Z" fill="url(#brain)"/>
+  <path d="M320 79v132m-1-106h-29m29 23h29m-29 23h-26m26 24h30m-60-70-16-17m74 40 18-17m-73 63-17 17m75-11 15 16" stroke="#E9E7FF" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="319" cy="110" r="5" fill="#fff"/><circle cx="348" cy="128" r="5" fill="#fff"/><circle cx="293" cy="151" r="5" fill="#fff"/>
+  <path d="M95 137c0-16 13-29 29-29s29 13 29 29v4h-58v-4Z" fill="#fff"/>
+  <circle cx="124" cy="91" r="19" fill="#F2B68C"/>
+  <path d="M82 201c0-23 19-42 42-42s42 19 42 42v17H82v-17Z" fill="#48A99C"/>
+  <path d="M197 133c0-14 11-25 25-25s25 11 25 25v4h-50v-4Z" fill="#fff"/>
+  <circle cx="222" cy="94" r="17" fill="#D99974"/>
+  <path d="M185 197c0-20 16-36 37-36s37 16 37 36v21h-74v-21Z" fill="#E58D9F"/>
+  <path d="M440 94h49m-25-25v50m54 45h36m-18-18v36" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="451" cy="181" r="5" fill="#fff"/>
+</svg>

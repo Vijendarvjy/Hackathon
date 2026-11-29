@@ -66,28 +66,39 @@ TRACKS = [
 JUDGING_PARAMETERS = [
     {
         "key": "problem_understanding",
-        "label": "Problem Understanding",
-        "description": "Clarity and depth of understanding of the real-life problem (Meri Samasya).",
-    },
-    {
-        "key": "solution_relevance",
-        "label": "Solution Relevance & Impact",
-        "description": "How well the solution addresses the problem and benefits the community (Mera Samadhan).",
+        "label": "Understanding of the Real Problem",
+        "description": "Understanding the real problem, including talking to people affected.",
+        "weight": 25,
     },
     {
         "key": "creativity",
-        "label": "Creativity & Innovation",
-        "description": "Originality and thoughtful approach to solving the problem.",
+        "label": "Creativity and Originality",
+        "description": "Creativity, originality, and thoughtfulness of the idea.",
+        "weight": 20,
     },
     {
-        "key": "feasibility",
-        "label": "Feasibility & Implementation",
-        "description": "Practicality and how realistically the idea can be implemented or demonstrated.",
+        "key": "solution_usefulness",
+        "label": "Working and Useful Solution",
+        "description": "Whether the solution works and is useful to its users.",
+        "weight": 20,
     },
     {
-        "key": "presentation",
-        "label": "Presentation & Explanation",
-        "description": "Clarity of explanation, communication, and ability to discuss limitations or improvements.",
+        "key": "technology_use",
+        "label": "Use of Technology",
+        "description": "Appropriate use of technology relative to the students' age and available resources.",
+        "weight": 15,
+    },
+    {
+        "key": "teamwork",
+        "label": "Teamwork and Understanding",
+        "description": "Teamwork and each member's understanding of the project.",
+        "weight": 10,
+    },
+    {
+        "key": "project_explanation",
+        "label": "Project Explanation and Learning",
+        "description": "How clearly the team explains the project and what they learned.",
+        "weight": 10,
     },
 ]
 
@@ -132,8 +143,8 @@ EVALUATION_LEVELS = [
 DEFAULT_EVALUATION_LEVEL = EVALUATION_LEVELS[0]["key"]
 EVALUATION_LEVEL_KEYS = {level["key"] for level in EVALUATION_LEVELS}
 
-MIN_SCORE = 1
-MAX_SCORE = 10
+MIN_SCORE = 0
+MAX_TOTAL_SCORE = 100
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-me")
@@ -153,6 +164,33 @@ def close_db(exception):
     db = g.pop("db", None)
     if db is not None:
         db.close()
+
+
+def _create_evaluations_table(db):
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS evaluations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            registration_id INTEGER NOT NULL,
+            judge_id INTEGER NOT NULL,
+            round TEXT NOT NULL DEFAULT 'school',
+            problem_understanding INTEGER NOT NULL,
+            creativity INTEGER NOT NULL,
+            solution_usefulness INTEGER NOT NULL,
+            technology_use INTEGER NOT NULL,
+            teamwork INTEGER NOT NULL,
+            project_explanation INTEGER NOT NULL,
+            comments TEXT,
+            total_score REAL NOT NULL,
+            scoring_version INTEGER NOT NULL DEFAULT 2,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(registration_id, judge_id, round),
+            FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
+            FOREIGN KEY(judge_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
 
 
 def init_db():
@@ -191,25 +229,6 @@ def init_db():
             FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE
         );
 
-        CREATE TABLE IF NOT EXISTS evaluations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            registration_id INTEGER NOT NULL,
-            judge_id INTEGER NOT NULL,
-            round TEXT NOT NULL DEFAULT 'school',
-            problem_understanding INTEGER NOT NULL,
-            solution_relevance INTEGER NOT NULL,
-            creativity INTEGER NOT NULL,
-            feasibility INTEGER NOT NULL,
-            presentation INTEGER NOT NULL,
-            comments TEXT,
-            total_score INTEGER NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            UNIQUE(registration_id, judge_id, round),
-            FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
-            FOREIGN KEY(judge_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
         CREATE TABLE IF NOT EXISTS registration_rounds (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             registration_id INTEGER NOT NULL,
@@ -228,43 +247,65 @@ def init_db():
         """
     )
 
-    # Migrate legacy evaluations table (without round) to round-aware schema.
+    _create_evaluations_table(db)
+
+    # Keep historical scores intact, but require re-evaluation under the weighted criteria.
     eval_columns = {
         row["name"] for row in db.execute("PRAGMA table_info(evaluations)").fetchall()
     }
-    if "round" not in eval_columns:
-        db.executescript(
+    weighted_eval_columns = {
+        "problem_understanding",
+        "creativity",
+        "solution_usefulness",
+        "technology_use",
+        "teamwork",
+        "project_explanation",
+    }
+    if weighted_eval_columns.issubset(eval_columns) and "scoring_version" not in eval_columns:
+        db.execute(
+            "ALTER TABLE evaluations ADD COLUMN scoring_version INTEGER NOT NULL DEFAULT 1"
+        )
+        db.execute(
             """
-            ALTER TABLE evaluations RENAME TO evaluations_old;
-            CREATE TABLE evaluations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                registration_id INTEGER NOT NULL,
-                judge_id INTEGER NOT NULL,
-                round TEXT NOT NULL DEFAULT 'school',
-                problem_understanding INTEGER NOT NULL,
-                solution_relevance INTEGER NOT NULL,
-                creativity INTEGER NOT NULL,
-                feasibility INTEGER NOT NULL,
-                presentation INTEGER NOT NULL,
-                comments TEXT,
-                total_score INTEGER NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(registration_id, judge_id, round),
-                FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
-                FOREIGN KEY(judge_id) REFERENCES users(id) ON DELETE CASCADE
-            );
-            INSERT INTO evaluations (
-                id, registration_id, judge_id, round, problem_understanding, solution_relevance,
-                creativity, feasibility, presentation, comments, total_score, created_at, updated_at
-            )
-            SELECT
-                id, registration_id, judge_id, 'school', problem_understanding, solution_relevance,
-                creativity, feasibility, presentation, comments, total_score, created_at, updated_at
-            FROM evaluations_old;
-            DROP TABLE evaluations_old;
+            UPDATE evaluations SET
+                problem_understanding = ROUND(problem_understanding * 25.0 / 10),
+                creativity = ROUND(creativity * 20.0 / 10),
+                solution_usefulness = ROUND(solution_usefulness * 20.0 / 10),
+                technology_use = ROUND(technology_use * 15.0 / 10),
+                teamwork = ROUND(teamwork * 10.0 / 10),
+                project_explanation = ROUND(project_explanation * 10.0 / 10),
+                total_score =
+                    ROUND(problem_understanding * 25.0 / 10) +
+                    ROUND(creativity * 20.0 / 10) +
+                    ROUND(solution_usefulness * 20.0 / 10) +
+                    ROUND(technology_use * 15.0 / 10) +
+                    ROUND(teamwork * 10.0 / 10) +
+                    ROUND(project_explanation * 10.0 / 10),
+                scoring_version = 2
+            WHERE scoring_version = 1
             """
         )
+        eval_columns.add("scoring_version")
+    required_eval_columns = {
+        "round",
+        "problem_understanding",
+        "creativity",
+        "solution_usefulness",
+        "technology_use",
+        "teamwork",
+        "project_explanation",
+        "total_score",
+        "scoring_version",
+    }
+    if not required_eval_columns.issubset(eval_columns):
+        legacy_table = "evaluations_legacy"
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (legacy_table,),
+        ).fetchone():
+            legacy_table = "evaluations_legacy_previous"
+        db.execute(f"ALTER TABLE evaluations RENAME TO {legacy_table}")
+        _create_evaluations_table(db)
 
     # Seed default admin and judge accounts if missing
     now = datetime.utcnow().isoformat(timespec="seconds")
@@ -296,6 +337,9 @@ def init_db():
 
 
 REGISTRATION_DEADLINE_KEY = "registration_deadline"
+RESULTS_ANNOUNCED_KEY = "results_announced"
+RESULTS_TITLE_KEY = "results_title"
+RESULTS_MESSAGE_KEY = "results_message"
 
 
 def get_setting(key, default=None):
@@ -381,20 +425,84 @@ def ensure_db():
 @app.context_processor
 def inject_globals():
     deadline = get_registration_deadline()
+    results_announced = get_setting(RESULTS_ANNOUNCED_KEY) == "true"
+    legacy_eval_table = next(
+        (
+            table_name
+            for table_name in ("evaluations_legacy", "evaluations_legacy_previous")
+            if get_db().execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                (table_name,),
+            ).fetchone()
+        ),
+        None,
+    )
+    legacy_evaluation_count = (
+        get_db().execute(f"SELECT COUNT(*) FROM {legacy_eval_table}").fetchone()[0]
+        if legacy_eval_table
+        else 0
+    )
     return {
         "theme_title": THEME_TITLE,
         "theme_description": THEME_DESCRIPTION,
         "tracks": TRACKS,
         "judging_parameters": JUDGING_PARAMETERS,
+        "max_total_score": MAX_TOTAL_SCORE,
         "current_user": session.get("user"),
         "registration_deadline": deadline,
         "registration_open": is_registration_open() if deadline is not None else True,
+        "results_announced": results_announced,
+        "results_title": get_setting(RESULTS_TITLE_KEY, "Hackathon Results"),
+        "results_message": get_setting(RESULTS_MESSAGE_KEY, ""),
+        "legacy_evaluation_count": legacy_evaluation_count,
     }
 
 
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/track", methods=["GET", "POST"])
+def track_hackathon():
+    registration_number = ""
+    registration = None
+    round_statuses = []
+
+    if request.method == "POST":
+        registration_number = (request.form.get("registration_number") or "").strip().upper()
+    else:
+        registration_number = (request.args.get("registration_number") or "").strip().upper()
+
+    if registration_number:
+        db = get_db()
+        registration = db.execute(
+            "SELECT * FROM registrations WHERE UPPER(registration_number) = ?",
+            (registration_number,),
+        ).fetchone()
+        if registration:
+            statuses = {
+                row["round"]: row["status"]
+                for row in db.execute(
+                    "SELECT round, status FROM registration_rounds WHERE registration_id = ?",
+                    (registration["id"],),
+                ).fetchall()
+            }
+            for level in EVALUATION_LEVELS:
+                status = statuses.get(level["key"])
+                round_statuses.append({
+                    "label": level["label"],
+                    "status": status or "not_started",
+                })
+        else:
+            flash("No registration was found for that registration number.", "error")
+
+    return render_template(
+        "track.html",
+        registration_number=registration_number,
+        registration=registration,
+        round_statuses=round_statuses,
+    )
 
 
 @app.route("/register", methods=["GET", "POST"])
@@ -416,8 +524,8 @@ def register():
         leader_email = (request.form.get("leader_email") or "").strip()
 
         errors = []
-        if team_type not in {"solo", "group"}:
-            errors.append("Please select a valid registration type (solo or group).")
+        if team_type != "group":
+            errors.append("Only group registrations are accepted. Please register as a group.")
         valid_track_names = {t["name"] for t in TRACKS}
         if track not in valid_track_names:
             errors.append("Please select a valid track.")
@@ -451,8 +559,6 @@ def register():
             # Group registration must include at least one additional member besides the leader.
             if len(members) < 1:
                 errors.append("Group registration must include at least one additional member besides the leader.")
-        else:
-            members = []
 
         if errors:
             for e in errors:
@@ -618,6 +724,174 @@ def _query_registrations(db, filters, include_round_status=False):
     return db.execute(sql, params).fetchall()
 
 
+@app.route("/admin/registrations/<int:registration_id>/team")
+@login_required(role="admin")
+def admin_manage_team(registration_id):
+    db = get_db()
+    registration = db.execute(
+        "SELECT * FROM registrations WHERE id = ?",
+        (registration_id,),
+    ).fetchone()
+    if not registration:
+        flash("Registration not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    members = db.execute(
+        "SELECT id, member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+        (registration_id,),
+    ).fetchall()
+    return render_template(
+        "admin_team.html",
+        registration=registration,
+        members=members,
+    )
+
+
+@app.route("/admin/registrations/<int:registration_id>/team/leader", methods=["POST"])
+@login_required(role="admin")
+def admin_update_team_leader(registration_id):
+    db = get_db()
+    registration = db.execute(
+        "SELECT id FROM registrations WHERE id = ?",
+        (registration_id,),
+    ).fetchone()
+    if not registration:
+        flash("Registration not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    leader_name = (request.form.get("leader_name") or "").strip()
+    leader_class = (request.form.get("leader_class") or "").strip()
+    school_name = (request.form.get("school_name") or "").strip()
+    leader_contact = (request.form.get("leader_contact") or "").strip()
+    leader_email = (request.form.get("leader_email") or "").strip()
+    if not leader_name or not leader_class or not school_name:
+        flash("Leader name, class, and school name are required.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+    db.execute(
+        """
+        UPDATE registrations
+        SET leader_name = ?, leader_class = ?, school_name = ?, leader_contact = ?, leader_email = ?
+        WHERE id = ?
+        """,
+        (
+            leader_name,
+            leader_class,
+            school_name,
+            leader_contact or None,
+            leader_email or None,
+            registration_id,
+        ),
+    )
+    db.commit()
+    flash("Team leader details updated.", "success")
+    return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+
+@app.route("/admin/registrations/<int:registration_id>/team/members", methods=["POST"])
+@login_required(role="admin")
+def admin_add_team_member(registration_id):
+    db = get_db()
+    registration = db.execute(
+        "SELECT id FROM registrations WHERE id = ?",
+        (registration_id,),
+    ).fetchone()
+    if not registration:
+        flash("Registration not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    member_name = (request.form.get("member_name") or "").strip()
+    member_class = (request.form.get("member_class") or "").strip()
+    if not member_name or not member_class:
+        flash("Member name and class are required.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+    db.execute(
+        "INSERT INTO team_members (registration_id, member_name, member_class) VALUES (?, ?, ?)",
+        (registration_id, member_name, member_class),
+    )
+    db.execute(
+        "UPDATE registrations SET team_type = 'group' WHERE id = ?",
+        (registration_id,),
+    )
+    db.commit()
+    flash(f"Team member '{member_name}' added.", "success")
+    return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+
+@app.route(
+    "/admin/registrations/<int:registration_id>/team/members/<int:member_id>/update",
+    methods=["POST"],
+)
+@login_required(role="admin")
+def admin_update_team_member(registration_id, member_id):
+    db = get_db()
+    member = db.execute(
+        """
+        SELECT id FROM team_members
+        WHERE id = ? AND registration_id = ?
+        """,
+        (member_id, registration_id),
+    ).fetchone()
+    if not member:
+        flash("Team member not found.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+    member_name = (request.form.get("member_name") or "").strip()
+    member_class = (request.form.get("member_class") or "").strip()
+    if not member_name or not member_class:
+        flash("Member name and class are required.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+    db.execute(
+        "UPDATE team_members SET member_name = ?, member_class = ? WHERE id = ? AND registration_id = ?",
+        (member_name, member_class, member_id, registration_id),
+    )
+    db.commit()
+    flash(f"Team member '{member_name}' updated.", "success")
+    return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+
+@app.route(
+    "/admin/registrations/<int:registration_id>/team/members/<int:member_id>/delete",
+    methods=["POST"],
+)
+@login_required(role="admin")
+def admin_delete_team_member(registration_id, member_id):
+    db = get_db()
+    registration = db.execute(
+        "SELECT id, team_type FROM registrations WHERE id = ?",
+        (registration_id,),
+    ).fetchone()
+    if not registration:
+        flash("Registration not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    member = db.execute(
+        "SELECT id, member_name FROM team_members WHERE id = ? AND registration_id = ?",
+        (member_id, registration_id),
+    ).fetchone()
+    if not member:
+        flash("Team member not found.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+    member_count = db.execute(
+        "SELECT COUNT(*) FROM team_members WHERE registration_id = ?",
+        (registration_id,),
+    ).fetchone()[0]
+    if registration["team_type"] == "group" and member_count <= 1:
+        flash("A group must have at least one member in addition to its leader.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+    db.execute(
+        "DELETE FROM team_members WHERE id = ? AND registration_id = ?",
+        (member_id, registration_id),
+    )
+    db.commit()
+    flash(f"Team member '{member['member_name']}' removed.", "success")
+    return redirect(url_for("admin_manage_team", registration_id=registration_id))
+
+
 @app.route("/admin")
 @login_required(role="admin")
 def admin_dashboard():
@@ -641,12 +915,13 @@ def admin_dashboard():
                r.school_name, r.leader_name,
                rr.status as round_status,
                COUNT(e.id) as eval_count,
-               ROUND(AVG(e.total_score), 2) as avg_total,
+               ROUND(AVG(e.total_score), 1) as avg_total,
                ROUND(AVG(e.problem_understanding), 2) as avg_problem_understanding,
-               ROUND(AVG(e.solution_relevance), 2) as avg_solution_relevance,
                ROUND(AVG(e.creativity), 2) as avg_creativity,
-               ROUND(AVG(e.feasibility), 2) as avg_feasibility,
-               ROUND(AVG(e.presentation), 2) as avg_presentation
+               ROUND(AVG(e.solution_usefulness), 2) as avg_solution_usefulness,
+               ROUND(AVG(e.technology_use), 2) as avg_technology_use,
+               ROUND(AVG(e.teamwork), 2) as avg_teamwork,
+               ROUND(AVG(e.project_explanation), 2) as avg_project_explanation
         FROM registrations r
         INNER JOIN registration_rounds rr ON rr.registration_id = r.id AND rr.round = ?
         LEFT JOIN evaluations e ON e.registration_id = r.id AND e.round = ?
@@ -703,6 +978,33 @@ def admin_dashboard():
         "evaluated": sum(1 for r in results if r["eval_count"] and r["eval_count"] > 0),
         "judges": len(judges),
     }
+    track_count_rows = db.execute(
+        """
+        SELECT r.track,
+               COUNT(DISTINCT r.id) as registrations,
+               COUNT(DISTINCT e.registration_id) as evaluated,
+               COUNT(DISTINCT CASE WHEN rr.status = 'qualified' THEN r.id END) as qualified
+        FROM registrations r
+        LEFT JOIN registration_rounds rr
+            ON rr.registration_id = r.id AND rr.round = ?
+        LEFT JOIN evaluations e
+            ON e.registration_id = r.id AND e.round = ?
+        GROUP BY r.track
+        """,
+        (selected_round, selected_round),
+    ).fetchall()
+    track_counts = {
+        row["track"]: {
+            "registrations": row["registrations"],
+            "evaluated": row["evaluated"],
+            "qualified": row["qualified"],
+        }
+        for row in track_count_rows
+    }
+    track_registration_max = max(
+        (counts["registrations"] for counts in track_counts.values()),
+        default=0,
+    )
     selected_round_info = next(level for level in EVALUATION_LEVELS if level["key"] == selected_round)
     selected_reg_round_info = next((level for level in EVALUATION_LEVELS if level["key"] == reg_round), None)
     return render_template(
@@ -712,6 +1014,8 @@ def admin_dashboard():
         results=results,
         judges=judges,
         stats=stats,
+        track_counts=track_counts,
+        track_registration_max=track_registration_max,
         evaluation_levels=EVALUATION_LEVELS,
         selected_round=selected_round,
         selected_round_info=selected_round_info,
@@ -799,6 +1103,24 @@ def admin_set_registration_deadline():
     return redirect(url_for("admin_dashboard"))
 
 
+@app.route("/admin/settings/results", methods=["POST"])
+@login_required(role="admin")
+def admin_set_results_announcement():
+    announced = request.form.get("results_announced") == "true"
+    title = (request.form.get("results_title") or "").strip()
+    message = (request.form.get("results_message") or "").strip()
+
+    set_setting(RESULTS_ANNOUNCED_KEY, "true" if announced else "false")
+    set_setting(RESULTS_TITLE_KEY, title or "Hackathon Results")
+    set_setting(RESULTS_MESSAGE_KEY, message)
+
+    if announced:
+        flash("Results announcement has been published on the public site.", "success")
+    else:
+        flash("Results announcement has been hidden from the public site.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
 def _registration_export_rows(db, filters):
     registrations = _query_registrations(db, filters)
     headers = [
@@ -848,44 +1170,6 @@ def _registration_export_rows(db, filters):
             ] + round_statuses
         )
     return headers, rows
-
-
-@app.route("/admin/export/registrations.xlsx")
-@login_required(role="admin")
-def admin_export_registrations():
-    from io import BytesIO
-
-    from openpyxl import Workbook
-
-    db = get_db()
-    filters = _registration_filters(request.args)
-    headers, rows = _registration_export_rows(db, filters)
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Registrations"
-    ws.append(headers)
-    for row in rows:
-        ws.append(row)
-
-    for column_cells in ws.columns:
-        max_length = 12
-        column_letter = column_cells[0].column_letter
-        for cell in column_cells:
-            cell_value = "" if cell.value is None else str(cell.value)
-            max_length = min(max(max_length, len(cell_value) + 2), 50)
-        ws.column_dimensions[column_letter].width = max_length
-
-    output = BytesIO()
-    wb.save(output)
-    output.seek(0)
-    filename = f"registrations-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.xlsx"
-    return send_file(
-        output,
-        as_attachment=True,
-        download_name=filename,
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
 
 
 @app.route("/admin/export/registrations.csv")
@@ -995,6 +1279,80 @@ def admin_reset_judge_password(judge_id):
     return redirect(url_for("admin_judges"))
 
 
+@app.route("/admin/judges/<int:judge_id>/update", methods=["POST"])
+@login_required(role="admin")
+def admin_update_judge(judge_id):
+    db = get_db()
+    judge = db.execute(
+        "SELECT id, name, username FROM users WHERE id = ? AND role = 'judge'",
+        (judge_id,),
+    ).fetchone()
+    if not judge:
+        flash("Judge account not found.", "error")
+        return redirect(url_for("admin_judges"))
+
+    name = (request.form.get("name") or "").strip()
+    username = (request.form.get("username") or "").strip()
+    errors = []
+    if not name:
+        errors.append("Judge name is required.")
+    if not username:
+        errors.append("Username is required.")
+    elif db.execute(
+        "SELECT id FROM users WHERE username = ? AND id != ?",
+        (username, judge_id),
+    ).fetchone():
+        errors.append("That username is already taken.")
+
+    if errors:
+        for error in errors:
+            flash(error, "error")
+        return redirect(url_for("admin_judges"))
+
+    db.execute(
+        "UPDATE users SET name = ?, username = ? WHERE id = ? AND role = 'judge'",
+        (name, username, judge_id),
+    )
+    db.commit()
+    flash(f"Judge account '{username}' updated successfully.", "success")
+    return redirect(url_for("admin_judges"))
+
+
+@app.route("/admin/judges/<int:judge_id>/delete", methods=["POST"])
+@login_required(role="admin")
+def admin_delete_judge(judge_id):
+    db = get_db()
+    judge = db.execute(
+        "SELECT id, name FROM users WHERE id = ? AND role = 'judge'",
+        (judge_id,),
+    ).fetchone()
+    if not judge:
+        flash("Judge account not found.", "error")
+        return redirect(url_for("admin_judges"))
+
+    evaluation_count = db.execute(
+        "SELECT COUNT(*) FROM evaluations WHERE judge_id = ?",
+        (judge_id,),
+    ).fetchone()[0]
+    for legacy_table in ("evaluations_legacy", "evaluations_legacy_previous"):
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (legacy_table,),
+        ).fetchone():
+            evaluation_count += db.execute(
+                f"SELECT COUNT(*) FROM {legacy_table} WHERE judge_id = ?",
+                (judge_id,),
+            ).fetchone()[0]
+
+    db.execute("DELETE FROM users WHERE id = ? AND role = 'judge'", (judge_id,))
+    db.commit()
+    flash(
+        f"Judge '{judge['name']}' deleted. {evaluation_count} evaluation(s) were also deleted.",
+        "success",
+    )
+    return redirect(url_for("admin_judges"))
+
+
 @app.route("/judge")
 @login_required(role="judge")
 def judge_dashboard():
@@ -1082,10 +1440,10 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
             try:
                 val = int(raw)
             except ValueError:
-                errors.append(f"{p['label']}: please enter a number between {MIN_SCORE} and {MAX_SCORE}.")
+                errors.append(f"{p['label']}: please enter a number between {MIN_SCORE} and {p['weight']}.")
                 continue
-            if val < MIN_SCORE or val > MAX_SCORE:
-                errors.append(f"{p['label']}: score must be between {MIN_SCORE} and {MAX_SCORE}.")
+            if val < MIN_SCORE or val > p["weight"]:
+                errors.append(f"{p['label']}: score must be between {MIN_SCORE} and {p['weight']}.")
             scores[p["key"]] = val
         comments = (request.form.get("comments") or "").strip()
 
@@ -1099,16 +1457,18 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                 db.execute(
                     """
                     UPDATE evaluations SET
-                        problem_understanding = ?, solution_relevance = ?, creativity = ?,
-                        feasibility = ?, presentation = ?, comments = ?, total_score = ?, updated_at = ?
+                        problem_understanding = ?, creativity = ?, solution_usefulness = ?,
+                        technology_use = ?, teamwork = ?, project_explanation = ?,
+                        comments = ?, total_score = ?, scoring_version = 2, updated_at = ?
                     WHERE id = ?
                     """,
                     (
                         scores["problem_understanding"],
-                        scores["solution_relevance"],
                         scores["creativity"],
-                        scores["feasibility"],
-                        scores["presentation"],
+                        scores["solution_usefulness"],
+                        scores["technology_use"],
+                        scores["teamwork"],
+                        scores["project_explanation"],
                         comments or None,
                         total,
                         now,
@@ -1120,19 +1480,21 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                 db.execute(
                     """
                     INSERT INTO evaluations
-                    (registration_id, judge_id, round, problem_understanding, solution_relevance, creativity,
-                     feasibility, presentation, comments, total_score, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (registration_id, judge_id, round, problem_understanding, creativity,
+                     solution_usefulness, technology_use, teamwork, project_explanation,
+                     comments, total_score, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         registration_id,
                         judge_id,
                         round_key,
                         scores["problem_understanding"],
-                        scores["solution_relevance"],
                         scores["creativity"],
-                        scores["feasibility"],
-                        scores["presentation"],
+                        scores["solution_usefulness"],
+                        scores["technology_use"],
+                        scores["teamwork"],
+                        scores["project_explanation"],
                         comments or None,
                         total,
                         now,
@@ -1149,7 +1511,6 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
         members=members,
         existing=existing,
         min_score=MIN_SCORE,
-        max_score=MAX_SCORE,
         round_key=round_key,
         round_info=round_info,
         evaluation_levels=EVALUATION_LEVELS,

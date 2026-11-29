@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Manage Participants - {{ registration.registration_number }}{% endblock %}
+{% block content %}
+  <section class="section">
+    <h2>Manage Participants</h2>
+    <p class="muted">
+      <strong>{{ registration.registration_number }}</strong> · {{ registration.problem_title }}
+      · {{ registration.team_type|capitalize }}
+    </p>
+    <div class="actions">
+      <a class="btn secondary" href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a>
+    </div>
+  </section>
+
+  <section class="section card">
+    <h3>Team Leader</h3>
+    <form method="post" action="{{ url_for('admin_update_team_leader', registration_id=registration.id) }}">
+      <div class="inline">
+        <div class="field">
+          <label for="leader_name">Leader name *</label>
+          <input id="leader_name" name="leader_name" type="text" value="{{ registration.leader_name }}" required>
+        </div>
+        <div class="field">
+          <label for="leader_class">Class / Grade *</label>
+          <input id="leader_class" name="leader_class" type="text" value="{{ registration.leader_class }}" required>
+        </div>
+        <div class="field">
+          <label for="school_name">School name *</label>
+          <input id="school_name" name="school_name" type="text" value="{{ registration.school_name }}" required>
+        </div>
+      </div>
+      <div class="inline">
+        <div class="field">
+          <label for="leader_contact">Contact number</label>
+          <input id="leader_contact" name="leader_contact" type="text" value="{{ registration.leader_contact or '' }}">
+        </div>
+        <div class="field">
+          <label for="leader_email">Email</label>
+          <input id="leader_email" name="leader_email" type="email" value="{{ registration.leader_email or '' }}">
+        </div>
+      </div>
+      <button type="submit" class="btn">Save Leader Details</button>
+    </form>
+  </section>
+
+  <section class="section">
+    <h3>Team Members</h3>
+    <p class="muted">Group teams must retain at least one member in addition to the leader. Adding a member to a solo record converts it to a group.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Member name</th><th>Class / Grade</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for member in members %}
+            <tr>
+              <td colspan="3">
+                <div class="inline" style="align-items:flex-end;">
+                  <form method="post" action="{{ url_for('admin_update_team_member', registration_id=registration.id, member_id=member.id) }}" class="inline" style="flex:1;">
+                    <div class="field">
+                      <label for="member-name-{{ member.id }}">Member name</label>
+                      <input id="member-name-{{ member.id }}" name="member_name" type="text" value="{{ member.member_name }}" required>
+                    </div>
+                    <div class="field">
+                      <label for="member-class-{{ member.id }}">Class / Grade</label>
+                      <input id="member-class-{{ member.id }}" name="member_class" type="text" value="{{ member.member_class }}" required>
+                    </div>
+                    <button type="submit" class="btn small">Save</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin_delete_team_member', registration_id=registration.id, member_id=member.id) }}" onsubmit="return confirm('Remove this team member?');">
+                    <button type="submit" class="btn small secondary">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="muted">No additional team members yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <form method="post" action="{{ url_for('admin_add_team_member', registration_id=registration.id) }}" class="card" style="margin-top:1rem;">
+      <h4>Add a Team Member</h4>
+      <div class="inline">
+        <div class="field">
+          <label for="new-member-name">Member name *</label>
+          <input id="new-member-name" name="member_name" type="text" required>
+        </div>
+        <div class="field">
+          <label for="new-member-class">Class / Grade *</label>
+          <input id="new-member-class" name="member_class" type="text" required>
+        </div>
+      </div>
+      <button type="submit" class="btn">Add Member</button>
+    </form>
+  </section>
+{% endblock %}
