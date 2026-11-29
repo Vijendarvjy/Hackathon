@@ -116,6 +116,8 @@ This repo includes a Render Blueprint for deploying the full Flask app:
 1. Push the repository to GitHub.
 2. In Render, create a new **Blueprint** instance from the repo (or create a Web Service manually).
 3. Render will use `render.yaml` defaults:
+   - Branch: `master`
+   - Plan: Free
    - Build command: `pip install -r requirements.txt`
    - Start command: `gunicorn app:app --bind 0.0.0.0:$PORT`
 4. Confirm environment variables:
@@ -125,7 +127,7 @@ This repo includes a Render Blueprint for deploying the full Flask app:
 
 ### SQLite persistence note
 
-By default, SQLite is stored in the app filesystem. On Render free instances this is **ephemeral** (data resets on redeploy/restart). For persistence:
+The free Render configuration stores SQLite at `/tmp/hackathon.db`, which is **ephemeral** (registration and evaluation data resets on restart/redeploy). For persistence:
 
-- Attach a Render persistent disk and set `DATABASE_PATH=/var/data/hackathon.db` (see commented disk settings in [render.yaml](render.yaml)), or
+- Attach a Render persistent disk and set `DATABASE_PATH=/var/data/hackathon.db`, or
 - Migrate to a managed database (e.g., Render PostgreSQL) and update the app DB configuration.
