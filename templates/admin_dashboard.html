@@ -81,6 +81,7 @@
     <h2>Registration Deadline</h2>
     <p class="muted">Set or update the student registration deadline shown on the main page.</p>
     <form method="post" action="{{ url_for('admin_set_registration_deadline') }}" class="card" style="max-width: 32rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="field">
         <label for="registration_deadline">Registration deadline</label>
         <input
@@ -106,6 +107,7 @@
     <h2>Results Announcement</h2>
     <p class="muted">Publish an official result announcement on the public main page and tracking page.</p>
     <form method="post" action="{{ url_for('admin_set_results_announcement') }}" class="card" style="max-width: 42rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="inline">
         <input type="checkbox" name="results_announced" value="true" {% if results_announced %}checked{% endif %}>
         Publish results to the public site
@@ -202,16 +204,19 @@
               <td>
                 <div class="actions" style="gap:0.25rem;">
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="round" value="{{ selected_round }}">
                     <input type="hidden" name="status" value="qualified">
                     <button class="btn small" type="submit">Qualify</button>
                   </form>
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="round" value="{{ selected_round }}">
                     <input type="hidden" name="status" value="not_qualified">
                     <button class="btn small secondary" type="submit">Not Qualified</button>
                   </form>
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="round" value="{{ selected_round }}">
                     <input type="hidden" name="status" value="pending">
                     <button class="btn small secondary" type="submit">Pending</button>
