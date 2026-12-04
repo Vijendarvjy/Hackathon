@@ -9,24 +9,11 @@
     </div>
   </section>
 
-  {% if new_judge_credentials or reset_judge_credentials %}
-    {% set creds = new_judge_credentials or reset_judge_credentials %}
-    {% set cred_title = "New Judge Credentials" if new_judge_credentials else "Reset Judge Credentials" %}
-    <section class="section">
-      <div class="card" style="max-width: 640px; border-left: 5px solid var(--accent); background: #f7fcf3;">
-        <h3>{{ cred_title }}</h3>
-        <p class="muted">Share these credentials with the judge. The password is shown only now.</p>
-        <p><strong>Name:</strong> {{ creds.name }}</p>
-        <p><strong>Username:</strong> <code>{{ creds.username }}</code></p>
-        <p><strong>Password:</strong> <code>{{ creds.password }}</code></p>
-      </div>
-    </section>
-  {% endif %}
-
   <section class="section">
     <div class="card" style="max-width: 640px;">
       <h3>Add a Judge</h3>
       <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field">
           <label for="name">Judge name *</label>
           <input type="text" id="name" name="name" required>
@@ -37,8 +24,8 @@
             <input type="text" id="username" name="username" required>
           </div>
           <div class="field">
-            <label for="password">Password * (min 6 characters)</label>
-            <input type="password" id="password" name="password" minlength="6" required>
+            <label for="password">Password * (min 12 characters)</label>
+            <input type="password" id="password" name="password" minlength="12" required>
           </div>
         </div>
         <div class="actions">
@@ -66,6 +53,7 @@
                   <details>
                     <summary class="btn small secondary" style="cursor:pointer;">Update Details</summary>
                     <form method="post" action="{{ url_for('admin_update_judge', judge_id=j.id) }}" class="card" style="min-width: 240px; margin-top:0.5rem;">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <div class="field">
                         <label for="judge-name-{{ j.id }}">Name</label>
                         <input type="text" id="judge-name-{{ j.id }}" name="name" value="{{ j.name }}" required>
@@ -78,11 +66,13 @@
                     </form>
                   </details>
                   <form method="post" action="{{ url_for('admin_delete_judge', judge_id=j.id) }}" onsubmit="return confirm('Delete this judge and all of their evaluations? This cannot be undone.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn small secondary">Delete</button>
                   </form>
                 </div>
                 <form method="post" action="{{ url_for('admin_reset_judge_password', judge_id=j.id) }}" class="inline-form">
-                  <input type="password" name="password" minlength="6" placeholder="New password" required style="max-width: 180px;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="password" name="password" minlength="12" placeholder="New password" required style="max-width: 180px;">
                   <button type="submit" class="btn small">Reset Password</button>
                 </form>
               </td>

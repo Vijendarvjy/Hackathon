@@ -34,6 +34,7 @@
       <p class="muted">Enter your registration number to check progress across all stages.</p>
     </div>
     <form method="post" action="{{ url_for('track_hackathon') }}" class="tracking-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="field">
         <label for="registration_number">Registration number</label>
         <input id="registration_number" name="registration_number" type="text" placeholder="Example: AIH-2026-0001" required>
