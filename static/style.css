@@ -169,8 +169,6 @@ td { font-size: 0.88rem; }
 .stat-color-3 .num { color: #258d70; }
 .stat-color-4 { background: #fff5ed; border-color: #f4dac6; }
 .stat-color-4 .num { color: #ad6a15; }
-.stat-color-5 { background: #f1f5ff; border-color: #d5def4; }
-.stat-color-5 .num { color: #3859a6; }
 .badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.85rem; font-weight: 700; }
 .badge.pending { background: #fff5e8; color: #925713; border: 1px solid #f1d5af; }
 .badge.done { background: #eaf8f3; color: #17684f; border: 1px solid #b6e4d3; }
@@ -257,12 +255,6 @@ td { font-size: 0.88rem; }
 .track-color-5 h3 { color: #a74468; }
 .track-color-6 { background: linear-gradient(145deg, #fff, #f2f1ff); border-color: #d9d5fa; }
 .track-color-6 h3 { color: #5e51bb; }
-.theme-registration-chart { display: grid; gap: 0.9rem; margin-bottom: 1rem; }
-.theme-chart-row { display: grid; gap: 0.3rem; }
-.theme-chart-label { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.9rem; }
-.theme-chart-label strong { color: var(--primary-dark); font-size: 1rem; }
-.theme-chart-track { height: 0.65rem; overflow: hidden; border-radius: 999px; background: #e9edf7; }
-.theme-chart-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--primary), var(--accent-violet)); transition: width 180ms ease; }
 .theme-dashboard-card { display: block; }
 .theme-dashboard-body { padding: 0 1rem; }
 .theme-dashboard-body .theme-registration-count { margin: 0.35rem 0 0.55rem; }

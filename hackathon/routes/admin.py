@@ -309,14 +309,12 @@ def admin_dashboard():
         """
         SELECT
             COUNT(*) as total_registrations,
-            SUM(CASE WHEN team_type = 'solo' THEN 1 ELSE 0 END) as solo,
             SUM(CASE WHEN team_type = 'group' THEN 1 ELSE 0 END) as group_count
         FROM registrations
         """
     ).fetchone()
     stats = {
         "total_registrations": all_reg_stats["total_registrations"] or 0,
-        "solo": all_reg_stats["solo"] or 0,
         "group": all_reg_stats["group_count"] or 0,
         "evaluated": sum(1 for r in results if r["eval_count"] and r["eval_count"] > 0),
         "judges": len(judges),
@@ -344,10 +342,6 @@ def admin_dashboard():
         }
         for row in track_count_rows
     }
-    track_registration_max = max(
-        (counts["registrations"] for counts in track_counts.values()),
-        default=0,
-    )
     selected_round_info = next(level for level in EVALUATION_LEVELS if level["key"] == selected_round)
     selected_reg_round_info = next((level for level in EVALUATION_LEVELS if level["key"] == reg_round), None)
     return render_template(
@@ -358,7 +352,6 @@ def admin_dashboard():
         judges=judges,
         stats=stats,
         track_counts=track_counts,
-        track_registration_max=track_registration_max,
         evaluation_levels=EVALUATION_LEVELS,
         selected_round=selected_round,
         selected_round_info=selected_round_info,
