@@ -212,6 +212,16 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(b"Results have been published.", self.client.get("/").data)
 
+    def test_admin_dashboard_hides_theme_chart_and_solo_stat(self):
+        self.login()
+        dashboard = self.client.get("/admin")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertNotIn(b"theme-registration-chart", dashboard.data)
+        self.assertNotIn(b"theme-chart-track", dashboard.data)
+        self.assertNotIn(b">Solo</div>", dashboard.data)
+        self.assertIn(b"Total registrations", dashboard.data)
+        self.assertIn(b"Group", dashboard.data)
+
     def test_concurrent_registrations_have_unique_numbers_and_complete_teams(self):
         count = 8
         barrier = threading.Barrier(count)
