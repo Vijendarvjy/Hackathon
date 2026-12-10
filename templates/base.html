@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Hackathon{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/nirmaan-logo.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand">
-        <img src="{{ url_for('static', filename='images/nirmaan-logo.png') }}" alt="Nirmaan logo" class="site-logo">
+        <a href="{{ url_for('index') }}" aria-label="Home">
+          <img src="{{ url_for('static', filename='images/nirmaan-logo.png') }}" alt="Nirmaan logo" class="site-logo">
+        </a>
         <div class="brand-text">
           <h1>Hackathon for School Students</h1>
           <p class="tagline">{{ theme_title }}</p>
@@ -18,10 +21,16 @@
       </div>
       <nav>
         {% if current_user and current_user.role == 'admin' %}
-          <a href="{{ url_for('logout') }}">Logout</a>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="nav-logout">Logout</button>
+          </form>
         {% elif current_user and current_user.role == 'judge' %}
           <a href="{{ url_for('judge_dashboard') }}">Judge Panel</a>
-          <a href="{{ url_for('logout') }}">Logout</a>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="nav-logout">Logout</button>
+          </form>
         {% else %}
           <a href="{{ url_for('track_hackathon') }}">Track Status</a>
         {% endif %}

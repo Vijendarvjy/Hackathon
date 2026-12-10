@@ -27,29 +27,6 @@
   <section class="section">
     <h2>Registrations by Theme</h2>
     <p class="muted">Theme-wise registrations and progress in {{ selected_round_info.short_label }}. Select a theme to view its teams.</p>
-    <div class="theme-registration-chart card">
-      {% for track in tracks %}
-        {% set theme_stats = track_counts.get(track.name, {}) %}
-        {% set registration_count = theme_stats.get('registrations', 0) %}
-        {% set bar_width = (registration_count / track_registration_max * 100) if track_registration_max else 0 %}
-        <div class="theme-chart-row">
-          <div class="theme-chart-label">
-            <span>{{ track.name }}</span>
-            <strong>{{ registration_count }}</strong>
-          </div>
-          <div
-            class="theme-chart-track"
-            role="progressbar"
-            aria-label="{{ registration_count }} registration{{ '' if registration_count == 1 else 's' }} for {{ track.name }}"
-            aria-valuemin="0"
-            aria-valuemax="{{ track_registration_max if track_registration_max else 1 }}"
-            aria-valuenow="{{ registration_count }}"
-          >
-            <span style="width: {{ bar_width }}%;"></span>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
     <div class="grid tracks">
       {% for track in tracks %}
         {% set theme_stats = track_counts.get(track.name, {}) %}
@@ -80,6 +57,7 @@
     <h2>Registration Deadline</h2>
     <p class="muted">Set or update the student registration deadline shown on the main page.</p>
     <form method="post" action="{{ url_for('admin_set_registration_deadline') }}" class="card" style="max-width: 32rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="field">
         <label for="registration_deadline">Registration deadline</label>
         <input
@@ -105,6 +83,7 @@
     <h2>Results Announcement</h2>
     <p class="muted">Publish an official result announcement on the public main page and tracking page.</p>
     <form method="post" action="{{ url_for('admin_set_results_announcement') }}" class="card" style="max-width: 42rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="inline">
         <input type="checkbox" name="results_announced" value="true" {% if results_announced %}checked{% endif %}>
         Publish results to the public site
@@ -197,16 +176,19 @@
               <td>
                 <div class="actions" style="gap:0.25rem;">
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="round" value="{{ selected_round }}">
                     <input type="hidden" name="status" value="qualified">
                     <button class="btn small" type="submit">Qualify</button>
                   </form>
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="round" value="{{ selected_round }}">
                     <input type="hidden" name="status" value="not_qualified">
                     <button class="btn small secondary" type="submit">Not Qualified</button>
                   </form>
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="round" value="{{ selected_round }}">
                     <input type="hidden" name="status" value="pending">
                     <button class="btn small secondary" type="submit">Pending</button>

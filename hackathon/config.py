@@ -50,7 +50,7 @@ def get_category_for_class(value):
         return "Senior"
     return None
 
-# Allow overriding the SQLite path (for example, a Render persistent disk).
+# Point this at a persistent volume in Coolify or other container hosts.
 _database_override = os.environ.get("DATABASE_PATH")
 if _database_override:
     DATABASE = _database_override

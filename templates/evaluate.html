@@ -40,6 +40,7 @@
       <p class="muted">Enter points directly for each criterion, up to its percentage weight. The criterion points add up to a total out of {{ max_total_score }}. You can submit now and update later if needed.</p>
 
       <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="score-grid">
           {% for p in judging_parameters %}
             {% set val = existing[p.key] if existing else '' %}

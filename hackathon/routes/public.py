@@ -1,9 +1,9 @@
 from datetime import datetime
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from ..application import app
-from ..auth import authenticate
+from ..auth import authenticate, login_required, sign_in
 from ..config import (
     DEFAULT_EVALUATION_LEVEL,
     DISTRICT_NAMES,
@@ -15,7 +15,6 @@ from ..config import (
 from ..database import (
     generate_registration_number,
     get_db,
-    get_registration_deadline,
     is_registration_open,
 )
 
@@ -23,6 +22,11 @@ from ..database import (
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return redirect(url_for("static", filename="images/nirmaan-logo.png"))
 
 
 @app.route("/track", methods=["GET", "POST"])
@@ -39,7 +43,7 @@ def track_hackathon():
     if registration_number:
         db = get_db()
         registration = db.execute(
-            "SELECT * FROM registrations WHERE UPPER(registration_number) = ?",
+            "SELECT id, registration_number FROM registrations WHERE registration_number = ?",
             (registration_number,),
         ).fetchone()
         if registration:
@@ -70,7 +74,6 @@ def track_hackathon():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     registration_open = is_registration_open()
-    deadline = get_registration_deadline()
     if request.method == "POST":
         if not registration_open:
             flash("Registration deadline has passed. New registrations are closed.", "error")
@@ -146,49 +149,61 @@ def register():
             )
 
         db = get_db()
-        reg_no = generate_registration_number()
-        now = datetime.utcnow().isoformat(timespec="seconds")
-        cur = db.execute(
-            """
-            INSERT INTO registrations
-            (registration_number, team_type, project_type, track, problem_title, problem_description,
-             school_name, leader_name, leader_class, category, leader_gender, leader_contact, leader_email, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                reg_no,
-                team_type,
-                project_type,
-                track,
-                problem_title,
-                problem_description,
-                school_name,
-                leader_name,
-                leader_class,
-                category,
-                leader_gender,
-                leader_contact or None,
-                leader_email or None,
-                now,
-            ),
-        )
-        reg_id = cur.lastrowid
-        for m_name, m_class in members:
-            db.execute(
-                "INSERT INTO team_members (registration_id, member_name, member_class) VALUES (?, ?, ?)",
-                (reg_id, m_name, m_class),
+        with db:
+            reg_no = generate_registration_number()
+            now = datetime.utcnow().isoformat(timespec="seconds")
+            cur = db.execute(
+                """
+                INSERT INTO registrations
+                (registration_number, team_type, project_type, track, problem_title, problem_description,
+                 school_name, leader_name, leader_class, category, leader_gender, leader_contact, leader_email, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    reg_no,
+                    team_type,
+                    project_type,
+                    track,
+                    problem_title,
+                    problem_description,
+                    school_name,
+                    leader_name,
+                    leader_class,
+                    category,
+                    leader_gender,
+                    leader_contact or None,
+                    leader_email or None,
+                    now,
+                ),
             )
-        db.execute(
-            "INSERT OR IGNORE INTO registration_rounds (registration_id, round, status, updated_at) VALUES (?, ?, 'pending', ?)",
-            (reg_id, DEFAULT_EVALUATION_LEVEL, now),
-        )
-        db.commit()
-        return redirect(url_for("register_success", reg_no=reg_no))
+            reg_id = cur.lastrowid
+            for m_name, m_class in members:
+                db.execute(
+                    "INSERT INTO team_members (registration_id, member_name, member_class) VALUES (?, ?, ?)",
+                    (reg_id, m_name, m_class),
+                )
+            db.execute(
+                "INSERT OR IGNORE INTO registration_rounds (registration_id, round, status, updated_at) VALUES (?, ?, 'pending', ?)",
+                (reg_id, DEFAULT_EVALUATION_LEVEL, now),
+            )
+        session["registration_number"] = reg_no
+        return redirect(url_for("registration_confirmation"))
 
     return render_template("register.html", form={})
 
 
+@app.route("/register/confirmation")
+def registration_confirmation():
+    reg_no = session.get("registration_number")
+    if not reg_no:
+        abort(404)
+    return render_template(
+        "register_success.html", registration_number=reg_no, registration=None
+    )
+
+
 @app.route("/register/success/<reg_no>")
+@login_required(role="admin")
 def register_success(reg_no):
     db = get_db()
     reg = db.execute(
@@ -201,7 +216,12 @@ def register_success(reg_no):
         "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
         (reg["id"],),
     ).fetchall()
-    return render_template("register_success.html", registration=reg, members=members)
+    return render_template(
+        "register_success.html",
+        registration_number=reg_no,
+        registration=reg,
+        members=members,
+    )
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
@@ -211,12 +231,7 @@ def admin_login():
         password = request.form.get("password") or ""
         user = authenticate(username, password, "admin")
         if user:
-            session["user"] = {
-                "id": user["id"],
-                "username": user["username"],
-                "role": user["role"],
-                "name": user["name"],
-            }
+            sign_in(user)
             flash("Welcome, admin.", "success")
             return redirect(url_for("admin_dashboard"))
         flash("Invalid admin credentials.", "error")
@@ -230,20 +245,15 @@ def judge_login():
         password = request.form.get("password") or ""
         user = authenticate(username, password, "judge")
         if user:
-            session["user"] = {
-                "id": user["id"],
-                "username": user["username"],
-                "role": user["role"],
-                "name": user["name"],
-            }
+            sign_in(user)
             flash(f"Welcome, {user['name']}.", "success")
             return redirect(url_for("judge_dashboard"))
         flash("Invalid judge credentials.", "error")
     return render_template("login.html", role="judge")
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
 def logout():
-    session.pop("user", None)
+    session.clear()
     flash("You have been logged out.", "success")
     return redirect(url_for("index"))
