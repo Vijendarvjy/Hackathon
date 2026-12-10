@@ -108,7 +108,7 @@ JUDGING_PARAMETERS = [
         "key": "problem_understanding",
         "label": "Understanding of the Real Problem",
         "description": "Understanding the real problem, including talking to people affected.",
-        "weight": 25,
+        "weight": 35,
     },
     {
         "key": "creativity",
@@ -120,7 +120,7 @@ JUDGING_PARAMETERS = [
         "key": "solution_and_technology",
         "label": "Solution and Use of Technology",
         "description": "Whether the solution is useful and uses technology appropriately for the students' age and available resources.",
-        "weight": 35,
+        "weight": 25,
     },
     {
         "key": "teamwork_and_presentation",
