@@ -73,7 +73,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             registration_number TEXT UNIQUE NOT NULL,
             team_type TEXT NOT NULL CHECK(team_type = 'group'),
-            project_type TEXT NOT NULL CHECK(project_type IN ('Ideathon', 'Hackathon')),
+            project_type TEXT NOT NULL CHECK(project_type IN ('Ideathon', 'Buildathon')),
             track TEXT NOT NULL,
             problem_title TEXT NOT NULL,
             problem_description TEXT NOT NULL,
@@ -126,7 +126,7 @@ def init_db():
     }
     if "project_type" not in registration_columns:
         db.execute(
-            "ALTER TABLE registrations ADD COLUMN project_type TEXT NOT NULL DEFAULT 'Hackathon'"
+            "ALTER TABLE registrations ADD COLUMN project_type TEXT NOT NULL DEFAULT 'Buildathon'"
         )
     if "leader_gender" not in registration_columns:
         db.execute(

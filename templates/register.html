@@ -47,10 +47,10 @@
                      {% if form.get('project_type') == 'Ideathon' %}checked{% endif %} required>
               Ideathon
             </label>
-            <label for="project_type_hackathon" style="display:flex; align-items:center; gap:0.4rem;">
-              <input type="radio" id="project_type_hackathon" name="project_type" value="Hackathon"
-                     {% if form.get('project_type') == 'Hackathon' %}checked{% endif %} required>
-              Hackathon
+            <label for="project_type_buildathon" style="display:flex; align-items:center; gap:0.4rem;">
+              <input type="radio" id="project_type_buildathon" name="project_type" value="Buildathon"
+                     {% if form.get('project_type') == 'Buildathon' %}checked{% endif %} required>
+              Buildathon
             </label>
           </div>
         </div>
@@ -146,12 +146,12 @@
         </div>
         <div class="inline">
           <div class="field">
-            <label for="leader_contact">Contact number (optional)</label>
-            <input type="text" id="leader_contact" name="leader_contact" value="{{ form.get('leader_contact', '') }}">
+            <label for="leader_contact">Contact number *</label>
+            <input type="tel" id="leader_contact" name="leader_contact" value="{{ form.get('leader_contact', '') }}" required>
           </div>
           <div class="field">
-            <label for="leader_email">Email (optional)</label>
-            <input type="email" id="leader_email" name="leader_email" value="{{ form.get('leader_email', '') }}">
+            <label for="leader_email">Email *</label>
+            <input type="email" id="leader_email" name="leader_email" value="{{ form.get('leader_email', '') }}" required>
           </div>
         </div>
       </fieldset>

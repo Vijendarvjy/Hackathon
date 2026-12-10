@@ -116,7 +116,7 @@
           {% for level in evaluation_levels %}
             {% set c = round_counts.get(level.key, {}) %}
             <tr {% if selected_round == level.key %}style="background:#eef7ff;"{% endif %}>
-              <td><a href="{{ url_for('admin_dashboard', round=level.key) }}"><strong>{{ level.label }}</strong></a></td>
+              <td><a href="{{ url_for('admin_dashboard', round=level.key) }}" target="_blank" rel="noopener"><strong>{{ level.label }}</strong></a></td>
               <td>{{ level.mode }}</td>
               <td>{{ c.get('active', 0) }}</td>
               <td>{{ c.get('evaluated', 0) }}</td>
@@ -132,7 +132,7 @@
     <p class="muted">Criterion scores are points up to each weight; totals are averaged across judges (maximum {{ max_total_score }} points). Qualifying a team moves it to the next round.</p>
     <div class="actions">
       {% for level in evaluation_levels %}
-        <a class="btn {% if selected_round != level.key %}secondary{% endif %}" href="{{ url_for('admin_dashboard', round=level.key) }}">{{ level.short_label }}</a>
+        <a class="btn {% if selected_round != level.key %}secondary{% endif %}" href="{{ url_for('admin_dashboard', round=level.key) }}" target="_blank" rel="noopener">{{ level.short_label }}</a>
       {% endfor %}
     </div>
     <div class="table-wrap">

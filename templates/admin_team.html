@@ -44,12 +44,12 @@
       </div>
       <div class="inline">
         <div class="field">
-          <label for="leader_contact">Contact number</label>
-          <input id="leader_contact" name="leader_contact" type="text" value="{{ registration.leader_contact or '' }}">
+          <label for="leader_contact">Contact number *</label>
+          <input id="leader_contact" name="leader_contact" type="tel" value="{{ registration.leader_contact or '' }}" required>
         </div>
         <div class="field">
-          <label for="leader_email">Email</label>
-          <input id="leader_email" name="leader_email" type="email" value="{{ registration.leader_email or '' }}">
+          <label for="leader_email">Email *</label>
+          <input id="leader_email" name="leader_email" type="email" value="{{ registration.leader_email or '' }}" required>
         </div>
       </div>
       <button type="submit" class="btn">Save Leader Details</button>

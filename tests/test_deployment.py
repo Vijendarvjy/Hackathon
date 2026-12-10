@@ -105,7 +105,7 @@ class DeploymentTests(unittest.TestCase):
         state = next(iter(SCHOOL_OPTIONS[district]))
         return self.post("/register", {
             "team_type": "group",
-            "project_type": "Hackathon",
+            "project_type": "Buildathon",
             "track": TRACKS[0]["name"],
             "problem_title": "Private project title",
             "problem_description": "Private project description",

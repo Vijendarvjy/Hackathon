@@ -94,7 +94,7 @@ def register():
         leader_email = (request.form.get("leader_email") or "").strip()
 
         errors = []
-        if project_type not in {"Ideathon", "Hackathon"}:
+        if project_type not in {"Ideathon", "Buildathon"}:
             errors.append("Please select a valid project type.")
         valid_track_names = {t["name"] for t in TRACKS}
         if track not in valid_track_names:
@@ -119,6 +119,10 @@ def register():
             errors.append("Class/grade must be from 6 to 9.")
         if leader_gender not in {"Male", "Female", "Other", "Prefer not to say"}:
             errors.append("Please select a valid gender.")
+        if not leader_contact:
+            errors.append("Contact number is required.")
+        if not leader_email:
+            errors.append("Email is required.")
 
         members = []
         member_indices = set()
@@ -171,8 +175,8 @@ def register():
                     leader_class,
                     category,
                     leader_gender,
-                    leader_contact or None,
-                    leader_email or None,
+                    leader_contact,
+                    leader_email,
                     now,
                 ),
             )
