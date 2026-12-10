@@ -16,7 +16,7 @@
     <h2>Evaluation Levels</h2>
     <div class="grid tracks">
       {% for level in evaluation_levels %}
-        <a class="card track-card track-color-{{ loop.index }}" href="{{ url_for('judge_dashboard', round=level.key) }}" style="text-decoration:none; {% if selected_round == level.key %}outline:3px solid var(--primary);{% endif %}">
+        <a class="card track-card track-color-{{ loop.index }}" href="{{ url_for('judge_dashboard', round=level.key) }}" target="_blank" rel="noopener" style="text-decoration:none; {% if selected_round == level.key %}outline:3px solid var(--primary);{% endif %}">
           <h3>{{ level.label }}</h3>
           <p class="muted"><strong>Teams in round:</strong> {{ round_counts.get(level.key, 0) }}</p>
           <p class="muted"><strong>Mode:</strong> {{ level.mode }}</p>
