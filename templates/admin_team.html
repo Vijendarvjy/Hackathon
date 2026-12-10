@@ -26,6 +26,18 @@
           <input id="leader_class" name="leader_class" type="text" value="{{ registration.leader_class }}" required>
         </div>
         <div class="field">
+          <label for="category">Category *</label>
+          <input id="category" name="category" type="text" value="{{ registration.category }}" readonly>
+        </div>
+        <div class="field">
+          <label for="leader_gender">Gender *</label>
+          <select id="leader_gender" name="leader_gender" required>
+            {% for gender in ['Male', 'Female', 'Other', 'Prefer not to say'] %}
+              <option value="{{ gender }}" {% if registration.leader_gender == gender %}selected{% endif %}>{{ gender }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
           <label for="school_name">School name *</label>
           <input id="school_name" name="school_name" type="text" value="{{ registration.school_name }}" required>
         </div>
@@ -46,7 +58,7 @@
 
   <section class="section">
     <h3>Team Members</h3>
-    <p class="muted">Group teams must retain at least one member in addition to the leader. Adding a member to a solo record converts it to a group.</p>
+    <p class="muted">A group must contain 2 to 4 students in total.</p>
     <div class="table-wrap">
       <table>
         <thead>

@@ -6,7 +6,11 @@ from datetime import datetime
 from flask import current_app, g
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .config import DEFAULT_EVALUATION_LEVEL, REGISTRATION_DEADLINE_KEY
+from .config import (
+    DEFAULT_EVALUATION_LEVEL,
+    REGISTRATION_DEADLINE_KEY,
+    get_category_for_class,
+)
 
 
 def get_db():
@@ -35,10 +39,8 @@ def _create_evaluations_table(db):
             round TEXT NOT NULL DEFAULT 'school',
             problem_understanding INTEGER NOT NULL,
             creativity INTEGER NOT NULL,
-            solution_usefulness INTEGER NOT NULL,
-            technology_use INTEGER NOT NULL,
-            teamwork INTEGER NOT NULL,
-            project_explanation INTEGER NOT NULL,
+            solution_and_technology INTEGER NOT NULL,
+            teamwork_and_presentation INTEGER NOT NULL,
             comments TEXT,
             total_score REAL NOT NULL,
             scoring_version INTEGER NOT NULL DEFAULT 2,
@@ -70,13 +72,16 @@ def init_db():
         CREATE TABLE IF NOT EXISTS registrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             registration_number TEXT UNIQUE NOT NULL,
-            team_type TEXT NOT NULL CHECK(team_type IN ('solo', 'group')),
+            team_type TEXT NOT NULL CHECK(team_type = 'group'),
+            project_type TEXT NOT NULL CHECK(project_type IN ('Ideathon', 'Hackathon')),
             track TEXT NOT NULL,
             problem_title TEXT NOT NULL,
             problem_description TEXT NOT NULL,
             school_name TEXT NOT NULL,
             leader_name TEXT NOT NULL,
             leader_class TEXT NOT NULL,
+            category TEXT NOT NULL CHECK(category IN ('Junior', 'Senior')),
+            leader_gender TEXT NOT NULL,
             leader_contact TEXT,
             leader_email TEXT,
             created_at TEXT NOT NULL
@@ -116,6 +121,31 @@ def init_db():
 
     _create_evaluations_table(db)
 
+    registration_columns = {
+        row["name"] for row in db.execute("PRAGMA table_info(registrations)").fetchall()
+    }
+    if "project_type" not in registration_columns:
+        db.execute(
+            "ALTER TABLE registrations ADD COLUMN project_type TEXT NOT NULL DEFAULT 'Hackathon'"
+        )
+    if "leader_gender" not in registration_columns:
+        db.execute(
+            "ALTER TABLE registrations ADD COLUMN leader_gender TEXT NOT NULL DEFAULT 'Prefer not to say'"
+        )
+    if "category" not in registration_columns:
+        db.execute(
+            "ALTER TABLE registrations ADD COLUMN category TEXT NOT NULL DEFAULT 'Junior'"
+        )
+        for registration in db.execute(
+            "SELECT id, leader_class FROM registrations"
+        ).fetchall():
+            category = get_category_for_class(registration["leader_class"])
+            if category:
+                db.execute(
+                    "UPDATE registrations SET category = ? WHERE id = ?",
+                    (category, registration["id"]),
+                )
+
     # Keep historical scores intact, but require re-evaluation under the weighted criteria.
     eval_columns = {
         row["name"] for row in db.execute("PRAGMA table_info(evaluations)").fetchall()
@@ -153,14 +183,36 @@ def init_db():
             """
         )
         eval_columns.add("scoring_version")
+    consolidated_eval_columns = {
+        "solution_and_technology",
+        "teamwork_and_presentation",
+    }
+    if not consolidated_eval_columns.issubset(eval_columns):
+        if "solution_and_technology" not in eval_columns:
+            db.execute(
+                "ALTER TABLE evaluations ADD COLUMN solution_and_technology INTEGER NOT NULL DEFAULT 0"
+            )
+        if "teamwork_and_presentation" not in eval_columns:
+            db.execute(
+                "ALTER TABLE evaluations ADD COLUMN teamwork_and_presentation INTEGER NOT NULL DEFAULT 0"
+            )
+        if weighted_eval_columns.issubset(eval_columns):
+            db.execute(
+                """
+                UPDATE evaluations SET
+                    solution_and_technology = solution_usefulness + technology_use,
+                    teamwork_and_presentation = teamwork + project_explanation,
+                    scoring_version = 3
+                WHERE scoring_version < 3
+                """
+            )
+        eval_columns.update(consolidated_eval_columns)
     required_eval_columns = {
         "round",
         "problem_understanding",
         "creativity",
-        "solution_usefulness",
-        "technology_use",
-        "teamwork",
-        "project_explanation",
+        "solution_and_technology",
+        "teamwork_and_presentation",
         "total_score",
         "scoring_version",
     }
@@ -261,8 +313,7 @@ def generate_registration_number():
     db = get_db()
     if not db.in_transaction:
         db.execute("BEGIN IMMEDIATE")
-    year = datetime.utcnow().year
-    prefix = f"AIH-{year}-"
+    prefix = "NSH-2026-27-"
     row = db.execute(
         "SELECT MAX(CAST(SUBSTR(registration_number, ?) AS INTEGER)) AS last_seq "
         "FROM registrations WHERE registration_number LIKE ?",

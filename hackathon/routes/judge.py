@@ -118,18 +118,16 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                 db.execute(
                     """
                     UPDATE evaluations SET
-                        problem_understanding = ?, creativity = ?, solution_usefulness = ?,
-                        technology_use = ?, teamwork = ?, project_explanation = ?,
-                        comments = ?, total_score = ?, scoring_version = 2, updated_at = ?
+                        problem_understanding = ?, creativity = ?, solution_and_technology = ?,
+                        teamwork_and_presentation = ?,
+                        comments = ?, total_score = ?, scoring_version = 3, updated_at = ?
                     WHERE id = ?
                     """,
                     (
                         scores["problem_understanding"],
                         scores["creativity"],
-                        scores["solution_usefulness"],
-                        scores["technology_use"],
-                        scores["teamwork"],
-                        scores["project_explanation"],
+                        scores["solution_and_technology"],
+                        scores["teamwork_and_presentation"],
                         comments or None,
                         total,
                         now,
@@ -142,9 +140,9 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                     """
                     INSERT INTO evaluations
                     (registration_id, judge_id, round, problem_understanding, creativity,
-                     solution_usefulness, technology_use, teamwork, project_explanation,
-                     comments, total_score, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     solution_and_technology, teamwork_and_presentation,
+                     comments, total_score, scoring_version, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         registration_id,
@@ -152,12 +150,11 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                         round_key,
                         scores["problem_understanding"],
                         scores["creativity"],
-                        scores["solution_usefulness"],
-                        scores["technology_use"],
-                        scores["teamwork"],
-                        scores["project_explanation"],
+                        scores["solution_and_technology"],
+                        scores["teamwork_and_presentation"],
                         comments or None,
                         total,
+                        3,
                         now,
                         now,
                     ),

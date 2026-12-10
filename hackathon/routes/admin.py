@@ -9,11 +9,12 @@ from ..config import (
     DEFAULT_EVALUATION_LEVEL,
     EVALUATION_LEVELS,
     EVALUATION_LEVEL_KEYS,
+    MIN_JUDGE_PASSWORD_LENGTH,
     REGISTRATION_DEADLINE_KEY,
     RESULTS_ANNOUNCED_KEY,
     RESULTS_MESSAGE_KEY,
-    RESULTS_TITLE_KEY,
-    TRACKS,
+    RESULTS_TITLE_KEY,    TRACKS,
+    get_category_for_class,
 )
 from ..database import (
     delete_setting,
@@ -30,11 +31,8 @@ def _registration_filters(args):
     valid_tracks = {t["name"] for t in TRACKS}
     if track != "all" and track not in valid_tracks:
         track = "all"
-    team_type = (args.get("team_type") or "all").strip()
-    if team_type not in {"all", "solo", "group"}:
-        team_type = "all"
     q = (args.get("q") or "").strip()
-    return {"reg_round": reg_round, "track": track, "team_type": team_type, "q": q}
+    return {"reg_round": reg_round, "track": track, "q": q}
 
 
 def _query_registrations(db, filters, include_round_status=False):
@@ -53,9 +51,6 @@ def _query_registrations(db, filters, include_round_status=False):
     if filters["track"] != "all":
         where.append("r.track = ?")
         params.append(filters["track"])
-    if filters["team_type"] != "all":
-        where.append("r.team_type = ?")
-        params.append(filters["team_type"])
     if filters["q"]:
         like = f"%{filters['q']}%"
         where.append("(r.registration_number LIKE ? OR r.school_name LIKE ? OR r.leader_name LIKE ? OR r.problem_title LIKE ?)")
@@ -104,22 +99,32 @@ def admin_update_team_leader(registration_id):
 
     leader_name = (request.form.get("leader_name") or "").strip()
     leader_class = (request.form.get("leader_class") or "").strip()
+    category = get_category_for_class(leader_class)
+    leader_gender = (request.form.get("leader_gender") or "").strip()
     school_name = (request.form.get("school_name") or "").strip()
     leader_contact = (request.form.get("leader_contact") or "").strip()
     leader_email = (request.form.get("leader_email") or "").strip()
-    if not leader_name or not leader_class or not school_name:
-        flash("Leader name, class, and school name are required.", "error")
+    if (
+        not leader_name
+        or not leader_class
+        or category is None
+        or leader_gender not in {"Male", "Female", "Other", "Prefer not to say"}
+        or not school_name
+    ):
+        flash("Leader name, a class from 6 to 9, gender, and school name are required.", "error")
         return redirect(url_for("admin_manage_team", registration_id=registration_id))
 
     db.execute(
         """
         UPDATE registrations
-        SET leader_name = ?, leader_class = ?, school_name = ?, leader_contact = ?, leader_email = ?
+        SET leader_name = ?, leader_class = ?, category = ?, leader_gender = ?, school_name = ?, leader_contact = ?, leader_email = ?
         WHERE id = ?
         """,
         (
             leader_name,
             leader_class,
+            category,
+            leader_gender,
             school_name,
             leader_contact or None,
             leader_email or None,
@@ -142,6 +147,14 @@ def admin_add_team_member(registration_id):
     if not registration:
         flash("Registration not found.", "error")
         return redirect(url_for("admin_dashboard"))
+
+    member_count = db.execute(
+        "SELECT COUNT(*) FROM team_members WHERE registration_id = ?",
+        (registration_id,),
+    ).fetchone()[0]
+    if member_count >= 3:
+        flash("A group can have at most 4 students in total.", "error")
+        return redirect(url_for("admin_manage_team", registration_id=registration_id))
 
     member_name = (request.form.get("member_name") or "").strip()
     member_class = (request.form.get("member_class") or "").strip()
@@ -222,8 +235,8 @@ def admin_delete_team_member(registration_id, member_id):
         "SELECT COUNT(*) FROM team_members WHERE registration_id = ?",
         (registration_id,),
     ).fetchone()[0]
-    if registration["team_type"] == "group" and member_count <= 1:
-        flash("A group must have at least one member in addition to its leader.", "error")
+    if member_count <= 1:
+        flash("A group must include at least 2 students in total.", "error")
         return redirect(url_for("admin_manage_team", registration_id=registration_id))
 
     db.execute(
@@ -261,10 +274,8 @@ def admin_dashboard():
                ROUND(AVG(e.total_score), 1) as avg_total,
                ROUND(AVG(e.problem_understanding), 2) as avg_problem_understanding,
                ROUND(AVG(e.creativity), 2) as avg_creativity,
-               ROUND(AVG(e.solution_usefulness), 2) as avg_solution_usefulness,
-               ROUND(AVG(e.technology_use), 2) as avg_technology_use,
-               ROUND(AVG(e.teamwork), 2) as avg_teamwork,
-               ROUND(AVG(e.project_explanation), 2) as avg_project_explanation
+               ROUND(AVG(e.solution_and_technology), 2) as avg_solution_and_technology,
+               ROUND(AVG(e.teamwork_and_presentation), 2) as avg_teamwork_and_presentation
         FROM registrations r
         INNER JOIN registration_rounds rr ON rr.registration_id = r.id AND rr.round = ?
         LEFT JOIN evaluations e ON e.registration_id = r.id AND e.round = ?
@@ -545,8 +556,10 @@ def admin_judges():
             errors.append("Judge name is required.")
         if not username:
             errors.append("Username is required.")
-        if len(password) < 12:
-            errors.append("Password must be at least 12 characters.")
+        if len(password) < MIN_JUDGE_PASSWORD_LENGTH:
+            errors.append(
+                f"Password must be at least {MIN_JUDGE_PASSWORD_LENGTH} characters."
+            )
         if username:
             existing = db.execute(
                 "SELECT id FROM users WHERE username = ?", (username,)
@@ -588,8 +601,11 @@ def admin_reset_judge_password(judge_id):
         return redirect(url_for("admin_judges"))
 
     password = request.form.get("password") or ""
-    if len(password) < 12:
-        flash("Password must be at least 12 characters.", "error")
+    if len(password) < MIN_JUDGE_PASSWORD_LENGTH:
+        flash(
+            f"Password must be at least {MIN_JUDGE_PASSWORD_LENGTH} characters.",
+            "error",
+        )
         return redirect(url_for("admin_judges"))
 
     db.execute(

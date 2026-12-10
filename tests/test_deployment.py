@@ -29,7 +29,7 @@ with patch.dict(os.environ, {
     "TRUST_PROXY": "false",
 }):
     from hackathon.application import app
-    from hackathon.config import JUDGING_PARAMETERS, TRACKS
+    from hackathon.config import JUDGING_PARAMETERS, SCHOOL_OPTIONS, TRACKS
     from hackathon.database import get_db, init_db
 
 
@@ -101,14 +101,20 @@ class DeploymentTests(unittest.TestCase):
         self.assertTrue(response.location.endswith(f"/{role}"))
 
     def register(self, client=None):
+        district = next(iter(SCHOOL_OPTIONS))
+        state = next(iter(SCHOOL_OPTIONS[district]))
         return self.post("/register", {
             "team_type": "group",
+            "project_type": "Hackathon",
             "track": TRACKS[0]["name"],
             "problem_title": "Private project title",
             "problem_description": "Private project description",
-            "school_name": "Private school",
+            "district_name": district,
+            "state_name": state,
+            "school_name": SCHOOL_OPTIONS[district][state][0],
             "leader_name": "Private leader",
             "leader_class": "8",
+            "leader_gender": "Prefer not to say",
             "leader_contact": "private-contact",
             "leader_email": "private@example.invalid",
             "member_2_name": "Private member",
@@ -168,6 +174,29 @@ class DeploymentTests(unittest.TestCase):
             "INSERT INTO users (username, password_hash, role, name, created_at) "
             "VALUES ('judge', ?, 'judge', 'Demo Judge', '2026-01-01')",
             (generate_password_hash("judge123"),),
+        )
+        self.execute("DROP TABLE evaluations")
+        self.execute(
+            """
+            CREATE TABLE evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                registration_id INTEGER NOT NULL,
+                judge_id INTEGER NOT NULL,
+                round TEXT NOT NULL DEFAULT 'school',
+                problem_understanding INTEGER NOT NULL,
+                creativity INTEGER NOT NULL,
+                solution_usefulness INTEGER NOT NULL,
+                technology_use INTEGER NOT NULL,
+                teamwork INTEGER NOT NULL,
+                project_explanation INTEGER NOT NULL,
+                comments TEXT,
+                total_score REAL NOT NULL,
+                scoring_version INTEGER NOT NULL DEFAULT 2,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(registration_id, judge_id, round)
+            )
+            """
         )
         self.execute(
             "INSERT INTO evaluations (registration_id, judge_id, round, "
