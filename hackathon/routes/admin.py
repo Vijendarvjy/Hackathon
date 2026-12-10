@@ -13,7 +13,8 @@ from ..config import (
     REGISTRATION_DEADLINE_KEY,
     RESULTS_ANNOUNCED_KEY,
     RESULTS_MESSAGE_KEY,
-    RESULTS_TITLE_KEY,    TRACKS,
+    RESULTS_TITLE_KEY,
+    TRACKS,
     get_category_for_class,
 )
 from ..database import (

@@ -207,6 +207,21 @@ def init_db():
                 """
             )
         eval_columns.update(consolidated_eval_columns)
+    if "scoring_version" in eval_columns and "solution_and_technology" in eval_columns:
+        db.execute(
+            """
+            UPDATE evaluations SET
+                problem_understanding = ROUND(problem_understanding * 35.0 / 25),
+                solution_and_technology = ROUND(solution_and_technology * 25.0 / 35),
+                total_score =
+                    ROUND(problem_understanding * 35.0 / 25) +
+                    creativity +
+                    ROUND(solution_and_technology * 25.0 / 35) +
+                    teamwork_and_presentation,
+                scoring_version = 4
+            WHERE scoring_version = 3
+            """
+        )
     required_eval_columns = {
         "round",
         "problem_understanding",

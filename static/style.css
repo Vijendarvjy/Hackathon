@@ -31,7 +31,7 @@ a { color: var(--primary-dark); }
 .site-header {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(110deg, #002e60 0%, #003c7a 65%, #006697 100%);
+  background: linear-gradient(110deg, #35105f 0%, #5b2196 65%, #7a3fc0 100%);
   color: #fff;
   padding: 0.8rem 0;
   border-bottom: 3px solid transparent;
@@ -67,7 +67,7 @@ nav a:hover, .nav-logout:hover { color: #fff; background: rgba(255, 255, 255, 0.
   justify-content: space-between;
   align-items: center;
   min-height: 280px;
-  background: linear-gradient(115deg, #002e60 0%, #003c7a 58%, #006697 100%);
+  background: linear-gradient(115deg, #35105f 0%, #5b2196 58%, #7a3fc0 100%);
   color: #fff;
   border: 1px solid rgba(0, 177, 227, 0.35);
   border-radius: 18px;

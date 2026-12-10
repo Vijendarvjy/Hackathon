@@ -120,7 +120,7 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                     UPDATE evaluations SET
                         problem_understanding = ?, creativity = ?, solution_and_technology = ?,
                         teamwork_and_presentation = ?,
-                        comments = ?, total_score = ?, scoring_version = 3, updated_at = ?
+                        comments = ?, total_score = ?, scoring_version = 4, updated_at = ?
                     WHERE id = ?
                     """,
                     (
@@ -154,7 +154,7 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
                         scores["teamwork_and_presentation"],
                         comments or None,
                         total,
-                        3,
+                        4,
                         now,
                         now,
                     ),
