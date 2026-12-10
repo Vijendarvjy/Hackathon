@@ -7,6 +7,7 @@
       <p class="muted">Sign in to {% if role == 'admin' %}manage registrations, judges, and view evaluation results{% else %}evaluate registered projects against six weighted criteria{% endif %}.</p>
 
       <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field">
           <label for="username">Username</label>
           <input type="text" id="username" name="username" required autofocus>

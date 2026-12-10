@@ -1,0 +1,451 @@
+import os
+import re
+import secrets
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from pathlib import Path
+from unittest.mock import patch
+
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+BOOTSTRAP_DIRECTORY = tempfile.TemporaryDirectory()
+TEST_SECRET = secrets.token_hex(32)
+TEST_PASSWORD = secrets.token_urlsafe(24)
+JUDGE_PASSWORD = secrets.token_urlsafe(24)
+
+with patch.dict(os.environ, {
+    "SECRET_KEY": TEST_SECRET,
+    "ADMIN_PASSWORD": TEST_PASSWORD,
+    "DATABASE_PATH": str(Path(BOOTSTRAP_DIRECTORY.name) / "bootstrap.db"),
+    "SESSION_COOKIE_SECURE": "false",
+    "TRUST_PROXY": "false",
+}):
+    from hackathon.application import app
+    from hackathon.config import JUDGING_PARAMETERS, SCHOOL_OPTIONS, TRACKS
+    from hackathon.database import get_db, init_db
+
+
+def tearDownModule():
+    BOOTSTRAP_DIRECTORY.cleanup()
+
+
+class FormParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.forms = []
+        self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            self.current = {"method": attrs.get("method", "get").lower(), "csrf": False}
+            self.forms.append(self.current)
+        elif tag == "input" and self.current is not None:
+            if attrs.get("name") == "csrf_token" and attrs.get("value"):
+                self.current["csrf"] = True
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.current = None
+
+
+class DeploymentTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        original_config = dict(app.config)
+        self.addCleanup(app.config.update, original_config)
+        app.config.update(
+            TESTING=True,
+            DATABASE=str(Path(self.directory.name) / "hackathon.db"),
+            ADMIN_PASSWORD=TEST_PASSWORD,
+            SECRET_KEY=TEST_SECRET,
+            SESSION_COOKIE_SECURE=False,
+        )
+        with app.app_context():
+            init_db()
+        self.client = app.test_client()
+
+    def rows(self, sql, params=()):
+        with app.app_context():
+            return get_db().execute(sql, params).fetchall()
+
+    def execute(self, sql, params=()):
+        with app.app_context():
+            db = get_db()
+            db.execute(sql, params)
+            db.commit()
+
+    def post(self, path, data=None, client=None):
+        client = client or self.client
+        page = client.get("/")
+        token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+        return client.post(path, data={**(data or {}), "csrf_token": token})
+
+    def login(self, client=None, role="admin", password=TEST_PASSWORD):
+        username = "admin" if role == "admin" else "panel"
+        response = self.post(
+            f"/{role}/login",
+            {"username": username, "password": password},
+            client=client,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith(f"/{role}"))
+
+    def register(self, client=None):
+        district = next(iter(SCHOOL_OPTIONS))
+        state = next(iter(SCHOOL_OPTIONS[district]))
+        return self.post("/register", {
+            "team_type": "group",
+            "project_type": "Hackathon",
+            "track": TRACKS[0]["name"],
+            "problem_title": "Private project title",
+            "problem_description": "Private project description",
+            "district_name": district,
+            "state_name": state,
+            "school_name": SCHOOL_OPTIONS[district][state][0],
+            "leader_name": "Private leader",
+            "leader_class": "8",
+            "leader_gender": "Prefer not to say",
+            "leader_contact": "private-contact",
+            "leader_email": "private@example.invalid",
+            "member_2_name": "Private member",
+            "member_2_class": "8",
+        }, client=client)
+
+    def create_judge(self):
+        self.login()
+        response = self.post("/admin/judges", {
+            "name": "Panel judge",
+            "username": "panel",
+            "password": JUDGE_PASSWORD,
+        })
+        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as saved:
+            self.assertNotIn(JUDGE_PASSWORD, str(dict(saved)))
+        return self.rows("SELECT id FROM users WHERE username = 'panel'")[0]["id"]
+
+    def subprocess_env(self):
+        return {
+            **os.environ,
+            "SECRET_KEY": TEST_SECRET,
+            "ADMIN_PASSWORD": TEST_PASSWORD,
+            "DATABASE_PATH": app.config["DATABASE"],
+            "SESSION_COOKIE_SECURE": "false",
+            "TRUST_PROXY": "false",
+        }
+
+    def test_startup_rejects_missing_or_short_secrets(self):
+        for key, value in (
+            ("SECRET_KEY", None),
+            ("SECRET_KEY", "short"),
+            ("ADMIN_PASSWORD", None),
+            ("ADMIN_PASSWORD", "admin123"),
+        ):
+            with self.subTest(key=key, missing=value is None):
+                env = self.subprocess_env()
+                if value is None:
+                    env.pop(key, None)
+                else:
+                    env[key] = value
+                result = subprocess.run(
+                    [sys.executable, "-c", "import app"],
+                    env=env, capture_output=True, text=True, timeout=30,
+                    cwd=Path(__file__).resolve().parents[1],
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{key} must contain at least", result.stderr)
+
+    def test_startup_replaces_legacy_passwords_without_losing_evaluations(self):
+        self.register()
+        self.execute(
+            "UPDATE users SET password_hash = ? WHERE username = 'admin'",
+            (generate_password_hash("admin123"),),
+        )
+        self.execute(
+            "INSERT INTO users (username, password_hash, role, name, created_at) "
+            "VALUES ('judge', ?, 'judge', 'Demo Judge', '2026-01-01')",
+            (generate_password_hash("judge123"),),
+        )
+        self.execute("DROP TABLE evaluations")
+        self.execute(
+            """
+            CREATE TABLE evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                registration_id INTEGER NOT NULL,
+                judge_id INTEGER NOT NULL,
+                round TEXT NOT NULL DEFAULT 'school',
+                problem_understanding INTEGER NOT NULL,
+                creativity INTEGER NOT NULL,
+                solution_usefulness INTEGER NOT NULL,
+                technology_use INTEGER NOT NULL,
+                teamwork INTEGER NOT NULL,
+                project_explanation INTEGER NOT NULL,
+                comments TEXT,
+                total_score REAL NOT NULL,
+                scoring_version INTEGER NOT NULL DEFAULT 2,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(registration_id, judge_id, round)
+            )
+            """
+        )
+        self.execute(
+            "INSERT INTO evaluations (registration_id, judge_id, round, "
+            "problem_understanding, creativity, solution_usefulness, technology_use, "
+            "teamwork, project_explanation, total_score, created_at, updated_at) "
+            "VALUES (1, 2, 'school', 25, 20, 20, 15, 10, 10, 100, '2026-01-01', '2026-01-01')"
+        )
+        with self.assertLogs(app.logger, level="WARNING"), app.app_context():
+            init_db()
+        users = self.rows("SELECT * FROM users ORDER BY id")
+        self.assertTrue(check_password_hash(users[0]["password_hash"], TEST_PASSWORD))
+        self.assertFalse(check_password_hash(users[0]["password_hash"], "admin123"))
+        self.assertFalse(check_password_hash(users[1]["password_hash"], "judge123"))
+        self.assertEqual(self.rows("SELECT total_score FROM evaluations")[0][0], 100)
+
+    def test_requests_do_not_run_schema_initialization_or_seed_demo_judges(self):
+        with patch("hackathon.application.init_db", side_effect=AssertionError("request init")):
+            for path in ("/", "/healthz", "/register", "/admin/login", "/static/style.css"):
+                with self.client.get(path) as response:
+                    self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.rows("SELECT username FROM users WHERE role = 'judge'"), [])
+        self.assertEqual(self.client.get("/healthz").json, {"status": "ok"})
+
+    def test_admin_settings_save_clear_and_publish(self):
+        self.login()
+        response = self.post("/admin/settings/deadline", {
+            "registration_deadline": "2099-12-01T10:00",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(b"2099", self.client.get("/").data)
+        self.post("/admin/settings/deadline", {"registration_deadline": "2000-01-01T10:00"})
+        self.assertIn(b"Registrations are closed", self.register().data)
+        self.assertEqual(self.rows("SELECT * FROM registrations"), [])
+        response = self.post("/admin/settings/deadline", {"registration_deadline": ""})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.rows("SELECT * FROM settings WHERE key = 'registration_deadline'"), [])
+        response = self.post("/admin/settings/results", {
+            "results_announced": "true",
+            "results_title": "Final results",
+            "results_message": "Results have been published.",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(b"Results have been published.", self.client.get("/").data)
+
+    def test_admin_dashboard_hides_theme_chart_and_solo_stat(self):
+        self.login()
+        dashboard = self.client.get("/admin")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertNotIn(b"theme-registration-chart", dashboard.data)
+        self.assertNotIn(b"theme-chart-track", dashboard.data)
+        self.assertNotIn(b">Solo</div>", dashboard.data)
+        self.assertIn(b"Total registrations", dashboard.data)
+        self.assertIn(b"Group", dashboard.data)
+
+    def test_concurrent_registrations_have_unique_numbers_and_complete_teams(self):
+        count = 8
+        barrier = threading.Barrier(count)
+
+        def submit(_):
+            client = app.test_client()
+            client.get("/")
+            barrier.wait(timeout=15)
+            response = self.register(client)
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(response.location.endswith("/register/confirmation"))
+
+        with ThreadPoolExecutor(max_workers=count) as executor:
+            list(executor.map(submit, range(count)))
+        registrations = self.rows("SELECT registration_number FROM registrations")
+        self.assertEqual(len({row[0] for row in registrations}), count)
+        self.assertEqual(len(self.rows("SELECT * FROM team_members")), count)
+        self.assertEqual(len(self.rows("SELECT * FROM registration_rounds")), count)
+
+    def test_registration_failure_rolls_back_whole_team(self):
+        self.execute(
+            "CREATE TRIGGER reject_member BEFORE INSERT ON team_members "
+            "BEGIN SELECT RAISE(ABORT, 'test rejection'); END"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.register()
+        self.assertEqual(self.rows("SELECT * FROM registrations"), [])
+        self.assertEqual(self.rows("SELECT * FROM registration_rounds"), [])
+
+    def test_confirmation_and_tracking_do_not_disclose_student_details(self):
+        response = self.register()
+        self.assertEqual(response.status_code, 302)
+        reg_no = self.rows("SELECT registration_number FROM registrations")[0][0]
+        confirmation = self.client.get(response.location)
+        tracking = self.client.get("/track", query_string={"registration_number": reg_no})
+        for page in (confirmation, tracking):
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(reg_no.encode(), page.data)
+            for private_value in (
+                b"Private leader", b"Private member", b"Private school",
+                b"Private project", b"private-contact", b"private@example.invalid",
+            ):
+                self.assertNotIn(private_value, page.data)
+            self.assertEqual(page.headers["Cache-Control"], "no-store")
+        self.assertEqual(app.test_client().get("/register/confirmation").status_code, 404)
+        receipt_path = f"/register/success/{reg_no}"
+        self.assertEqual(self.client.get(receipt_path).status_code, 302)
+        self.create_judge()
+        judge_client = app.test_client()
+        self.login(judge_client, "judge", JUDGE_PASSWORD)
+        self.assertEqual(judge_client.get(receipt_path).status_code, 302)
+        receipt = self.client.get(receipt_path)
+        self.assertEqual(receipt.status_code, 200)
+        self.assertIn(b"private@example.invalid", receipt.data)
+
+    def test_csrf_required_for_posts_and_logout_is_not_a_get(self):
+        for path in (
+            "/register", "/admin/login", "/judge/login", "/logout",
+            "/admin/settings/deadline", "/admin/settings/results",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.post(path).status_code, 400)
+        self.assertEqual(self.client.get("/logout").status_code, 405)
+        self.login()
+        self.assertEqual(self.post("/logout").status_code, 302)
+        self.assertEqual(self.client.get("/admin").status_code, 302)
+
+    def test_rendered_post_forms_all_have_csrf_tokens(self):
+        self.register()
+        public_paths = ("/", "/register", "/track", "/admin/login", "/judge/login")
+        self.create_judge()
+        admin_paths = ("/admin", "/admin/judges", "/admin/registrations/1/team")
+        for path in public_paths + admin_paths:
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertEqual(page.status_code, 200)
+                parser = FormParser()
+                parser.feed(page.get_data(as_text=True))
+                forms = [form for form in parser.forms if form["method"] == "post"]
+                self.assertTrue(forms)
+                self.assertTrue(all(form["csrf"] for form in forms))
+        judge = app.test_client()
+        self.login(judge, "judge", JUDGE_PASSWORD)
+        evaluation = judge.get("/judge/evaluate/1")
+        self.assertEqual(evaluation.status_code, 200)
+        parser = FormParser()
+        parser.feed(evaluation.get_data(as_text=True))
+        forms = [form for form in parser.forms if form["method"] == "post"]
+        self.assertTrue(forms)
+        self.assertTrue(all(form["csrf"] for form in forms))
+
+    def test_environment_admin_password_rotation_invalidates_old_sessions(self):
+        self.login()
+        replacement = secrets.token_urlsafe(24)
+        app.config["ADMIN_PASSWORD"] = replacement
+        with app.app_context():
+            init_db()
+        self.assertEqual(self.client.get("/admin").status_code, 302)
+        self.login(password=replacement)
+        self.assertEqual(self.client.get("/admin").status_code, 200)
+
+    def test_judge_evaluation_and_password_reset_invalidates_session(self):
+        self.register()
+        judge_id = self.create_judge()
+        judge = app.test_client()
+        self.login(judge, "judge", JUDGE_PASSWORD)
+        response = self.post(
+            "/judge/evaluate/1",
+            {parameter["key"]: parameter["weight"] for parameter in JUDGING_PARAMETERS},
+            client=judge,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.rows("SELECT total_score FROM evaluations")[0][0], 100)
+        replacement = secrets.token_urlsafe(24)
+        self.assertEqual(self.post(
+            f"/admin/judges/{judge_id}/reset-password", {"password": replacement}
+        ).status_code, 302)
+        with self.client.session_transaction() as saved:
+            self.assertNotIn(replacement, str(dict(saved)))
+        self.assertEqual(judge.get("/judge").status_code, 302)
+        self.login(judge, "judge", replacement)
+        self.assertEqual(judge.get("/judge").status_code, 200)
+
+    def test_login_throttle_persists_between_requests_and_expires(self):
+        for _ in range(5):
+            response = self.post("/admin/login", {"username": "admin", "password": "wrong"})
+            self.assertEqual(response.status_code, 200)
+        response = self.post("/admin/login", {"username": "admin", "password": TEST_PASSWORD})
+        self.assertEqual(response.status_code, 429)
+        self.assertGreater(int(response.headers["Retry-After"]), 0)
+        with patch("hackathon.auth.time.time", return_value=time.time() + 901):
+            self.login()
+
+    def test_login_ip_throttle_covers_different_usernames(self):
+        for index in range(30):
+            response = self.post("/judge/login", {
+                "username": f"unknown-{index}", "password": "wrong",
+            })
+            self.assertEqual(response.status_code, 200)
+        response = self.post("/admin/login", {"username": "admin", "password": TEST_PASSWORD})
+        self.assertEqual(response.status_code, 429)
+
+    def test_backup_survives_cold_start_and_refuses_overwrite(self):
+        self.register()
+        backup = Path(self.directory.name) / "snapshot.db"
+        runner = app.test_cli_runner()
+        result = runner.invoke(args=["backup-db", "--output", str(backup)])
+        self.assertEqual(result.exit_code, 0, result.output)
+        result = runner.invoke(args=["backup-db", "--output", str(backup)])
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("already exists", result.output)
+        env = self.subprocess_env()
+        env["DATABASE_PATH"] = str(backup)
+        result = subprocess.run([
+            sys.executable, "-c",
+            "from app import app; from hackathon.database import get_db; "
+            "ctx = app.app_context(); ctx.push(); "
+            "print(get_db().execute('SELECT COUNT(*) FROM registrations').fetchone()[0]); "
+            "print(get_db().execute('PRAGMA integrity_check').fetchone()[0]); ctx.pop()",
+        ], env=env, capture_output=True, text=True, timeout=30,
+            cwd=Path(__file__).resolve().parents[1])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines(), ["1", "ok"])
+
+    def test_https_cookie_has_secure_session_flags(self):
+        app.config["SESSION_COOKIE_SECURE"] = True
+        response = self.client.get("/admin/login", base_url="https://event.example.invalid")
+        cookie = response.headers["Set-Cookie"]
+        for flag in ("Secure", "HttpOnly", "SameSite=Lax"):
+            self.assertIn(flag, cookie)
+
+    def test_login_csrf_works_behind_trusted_https_proxy(self):
+        app.config["SESSION_COOKIE_SECURE"] = True
+        proxy_headers = {
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-For": "192.0.2.1",
+        }
+        with patch.object(app, "wsgi_app", ProxyFix(app.wsgi_app, x_for=1, x_proto=1)):
+            client = app.test_client()
+            page = client.get(
+                "/admin/login", base_url="http://event.example.invalid", headers=proxy_headers
+            )
+            token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+            response = client.post(
+                "/admin/login",
+                base_url="http://event.example.invalid",
+                headers={**proxy_headers, "Referer": "https://event.example.invalid/admin/login"},
+                data={"username": "admin", "password": TEST_PASSWORD, "csrf_token": token},
+            )
+            self.assertEqual(response.status_code, 302)
+            response = client.get(
+                "/admin", base_url="http://event.example.invalid", headers=proxy_headers
+            )
+            self.assertEqual(response.status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

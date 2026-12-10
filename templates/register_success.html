@@ -4,10 +4,11 @@
   <section class="hero">
     <h2>Registration Successful!</h2>
     <p>Thank you for registering for the Hackathon. Please save your registration number for future reference.</p>
-    <p><span class="reg-number">{{ registration.registration_number }}</span></p>
+    <p><span class="reg-number">{{ registration_number }}</span></p>
   </section>
 
   <section class="card section">
+    {% if registration %}
     <h3>Registration Details</h3>
     <table>
       <tr><th>Registration number</th><td>{{ registration.registration_number }}</td></tr>
@@ -30,8 +31,12 @@
         {% endfor %}
       </ul>
     {% endif %}
+    {% else %}
+      <p>Use your registration number on the tracking page to check your team's round status. Full registration details are available only to administrators.</p>
+    {% endif %}
 
     <div class="actions">
+      <a class="btn secondary" href="{{ url_for('track_hackathon') }}">Track Status</a>
       <a class="btn" href="{{ url_for('register') }}">Register Another Team</a>
       <a class="btn secondary" href="{{ url_for('index') }}">Back to Home</a>
     </div>

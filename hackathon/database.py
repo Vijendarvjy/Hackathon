@@ -1,12 +1,12 @@
 import os
+import secrets
 import sqlite3
 from datetime import datetime
 
-from flask import g
-from werkzeug.security import generate_password_hash
+from flask import current_app, g
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .config import (
-    DATABASE,
     DEFAULT_EVALUATION_LEVEL,
     REGISTRATION_DEADLINE_KEY,
     get_category_for_class,
@@ -15,8 +15,9 @@ from .config import (
 
 def get_db():
     if "db" not in g:
-        os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
-        g.db = sqlite3.connect(DATABASE)
+        database = current_app.config["DATABASE"]
+        os.makedirs(os.path.dirname(database), exist_ok=True)
+        g.db = sqlite3.connect(database, timeout=30)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
@@ -57,6 +58,8 @@ def init_db():
     db = get_db()
     db.executescript(
         """
+        BEGIN IMMEDIATE;
+
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE NOT NULL,
@@ -106,6 +109,12 @@ def init_db():
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            key TEXT PRIMARY KEY,
+            attempts INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL
         );
         """
     )
@@ -232,23 +241,38 @@ def init_db():
         db.execute(f"ALTER TABLE evaluations RENAME TO {legacy_table}")
         _create_evaluations_table(db)
 
-    # Seed default admin and judge accounts if missing
     now = datetime.utcnow().isoformat(timespec="seconds")
     existing_admin = db.execute(
-        "SELECT id FROM users WHERE username = ?", ("admin",)
+        "SELECT id, role, password_hash FROM users WHERE username = ?", ("admin",)
     ).fetchone()
+    admin_password = current_app.config["ADMIN_PASSWORD"]
     if not existing_admin:
         db.execute(
             "INSERT INTO users (username, password_hash, role, name, created_at) VALUES (?, ?, ?, ?, ?)",
-            ("admin", generate_password_hash("admin123"), "admin", "Administrator", now),
+            ("admin", generate_password_hash(admin_password), "admin", "Administrator", now),
         )
-    existing_judge = db.execute(
-        "SELECT id FROM users WHERE username = ?", ("judge",)
-    ).fetchone()
-    if not existing_judge:
+    elif existing_admin["role"] != "admin":
+        raise RuntimeError("The reserved username 'admin' belongs to a non-admin account.")
+    elif not check_password_hash(existing_admin["password_hash"], admin_password):
         db.execute(
-            "INSERT INTO users (username, password_hash, role, name, created_at) VALUES (?, ?, ?, ?, ?)",
-            ("judge", generate_password_hash("judge123"), "judge", "Demo Judge", now),
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(admin_password), existing_admin["id"]),
+        )
+
+    existing_judge = db.execute(
+        "SELECT id, role, password_hash FROM users WHERE username = ?", ("judge",)
+    ).fetchone()
+    if (
+        existing_judge
+        and existing_judge["role"] == "judge"
+        and check_password_hash(existing_judge["password_hash"], "judge123")
+    ):
+        db.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(secrets.token_urlsafe(32)), existing_judge["id"]),
+        )
+        current_app.logger.warning(
+            "Disabled the legacy demo judge password. Reset it from Manage Judges if needed."
         )
 
     db.execute(
@@ -300,17 +324,15 @@ def is_registration_open():
 
 
 def generate_registration_number():
+    """Reserve the next number while holding the registration transaction's write lock."""
     db = get_db()
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
     prefix = "NSH-2026-27-"
     row = db.execute(
-        "SELECT registration_number FROM registrations WHERE registration_number LIKE ? ORDER BY id DESC LIMIT 1",
-        (f"{prefix}%",),
+        "SELECT MAX(CAST(SUBSTR(registration_number, ?) AS INTEGER)) AS last_seq "
+        "FROM registrations WHERE registration_number LIKE ?",
+        (len(prefix) + 1, f"{prefix}%"),
     ).fetchone()
-    if row:
-        try:
-            last_seq = int(row["registration_number"].split("-")[-1])
-        except (ValueError, IndexError):
-            last_seq = 0
-    else:
-        last_seq = 0
+    last_seq = row["last_seq"] or 0
     return f"{prefix}{last_seq + 1:04d}"

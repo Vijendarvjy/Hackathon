@@ -9,6 +9,7 @@ Students solve a real problem from their own home, school, or village. Judges re
 - **Public pages**
   - Home page with theme, tracks/example problems, and judging parameters
   - Group registration (two or more students) with a unique auto-generated **registration number**
+  - Registration confirmation with the number only; public tracking shows round statuses, not student details
 - **Admin login**
   - Dashboard with registration stats
   - Theme-wise registration, evaluation, and qualification dashboard with filtered team lists
@@ -66,28 +67,47 @@ Existing evaluations made under the previous criteria are preserved in the datab
    python -m pip install -r requirements.txt
    ```
 
-2. **Run the app**:
+2. **Set environment variables** in the same terminal:
+
+   ```powershell
+   $env:SECRET_KEY = python -c "import secrets; print(secrets.token_hex(32))"
+   $env:ADMIN_PASSWORD = Read-Host "Set an admin password (at least 16 characters)"
+   $env:SESSION_COOKIE_SECURE = "false"
+   $env:TRUST_PROXY = "false"
+   ```
+
+   Keep the same secret key between restarts. `SESSION_COOKIE_SECURE=false` is
+   only for local HTTP development, never for a public deployment.
+
+3. **Run the app**:
 
    ```powershell
    python app.py
    ```
 
-3. Open in your browser: **http://localhost:5000**
+4. Open **http://localhost:5000**.
 
-The database and default accounts are created automatically on first run.
+The database schema is initialized once per application process at startup,
+not on requests. Startup fails explicitly if required secrets are absent or too short.
 
-## Default demo accounts
+## Accounts
 
-> **Change these credentials before using in a real event.**
-
-- **Admin**
-  - Username: `admin`
-  - Password: `admin123`
-- **Judge (demo)**
-  - Username: `judge`
-  - Password: `judge123`
-
-Admins can create additional judge accounts from **Admin Dashboard → Manage Judges**.
+- Admin username: **`admin`**.
+- Admin password: your **`ADMIN_PASSWORD`** environment variable (minimum 16 characters).
+- No password-change screen is needed: change `ADMIN_PASSWORD` in the host and restart
+  the application. Startup creates the admin or updates its password on an existing database.
+- No demo judge is created. Create judges under **Admin Dashboard -> Manage Judges**
+  using unique passwords of at least 12 characters.
+- Upgrading an existing database preserves registrations and evaluations. The legacy
+  demo judge's known default password is disabled; reset that account from Manage Judges
+  if you need it. Its evaluations are retained.
+- Password changes and account deletions invalidate that account's existing sessions.
+- All POST forms, including login and logout, require CSRF tokens. Login is limited
+  to 5 attempts per account/role and 30 attempts per client IP in a 15-minute window.
+  Counters are stored in SQLite and survive process restarts.
+- Full registration receipts require admin login. Students receive their number
+  immediately after submission and can check round statuses without exposing names,
+  schools, contact information, or project descriptions.
 
 ## Project structure
 
@@ -100,6 +120,9 @@ Admins can create additional judge accounts from **Admin Dashboard → Manage Ju
 - `hackathon/routes/admin.py` – admin dashboard and management routes
 - `hackathon/routes/judge.py` – judge dashboard and evaluation routes
 - `requirements.txt` – Python dependencies
+- `Dockerfile` – non-root Gunicorn deployment for Coolify, listening on port 8000
+- `.env.example` – documented environment variables; never commit actual secrets
+- `tests/test_deployment.py` – production configuration and request-flow regression tests
 - `templates/` – HTML templates (home, registration, admin, judge, evaluation)
 - `static/style.css` – styles
 - `instance/hackathon.db` – SQLite database (created at runtime)
@@ -107,34 +130,90 @@ Admins can create additional judge accounts from **Admin Dashboard → Manage Ju
 ## Notes / customization
 
 - Judging parameters, theme/track text, and evaluation rounds are defined in `hackathon/config.py` for easy customization. Group size is unlimited, with at least two students per team.
-- Set a secure `SECRET_KEY` environment variable for production-like use.
-- For a real deployment, use a production WSGI server and secure credential management.
+- Always set a secure, stable `SECRET_KEY` (minimum 32 characters) and a separate `ADMIN_PASSWORD`.
+- The app does not load `.env` files itself. Set variables in your shell or hosting dashboard.
+- Keep HTTPS enabled publicly. Secure, HTTP-only, SameSite=Lax session cookies are the defaults.
 
-## Render deployment (full Flask app)
+## Coolify deployment
 
-This repo includes a Render Blueprint for deploying the full Flask app:
+1. Connect the Git repository as a new application and choose the **Dockerfile** build pack.
+2. Use the repository root as the base directory and the included `Dockerfile`.
+   It installs dependencies and starts Gunicorn automatically; no custom start command is needed.
+3. Set **Ports Exposes** / internal application port to **8000**. Do not publish a
+   host-port mapping: requests should come only through Coolify's trusted reverse proxy.
+4. Add a **persistent volume** with container destination **`/data`** before first deployment.
+   The image runs as UID 10001; existing bind mounts must be writable by that user.
+5. Set these **runtime** environment variables (not build arguments):
 
-- [render.yaml](render.yaml) - Render web service config
-- [requirements.txt](requirements.txt) - includes `gunicorn` for production serving
-- `DATABASE_PATH` env var support in [hackathon/config.py](hackathon/config.py) for optional persistent-disk SQLite
+   | Variable | Value |
+   | --- | --- |
+   | `SECRET_KEY` | A unique random secret of at least 32 characters |
+   | `ADMIN_PASSWORD` | A separate random password of at least 16 characters |
+   | `DATABASE_PATH` | `/data/hackathon.db` |
+   | `SESSION_COOKIE_SECURE` | `true` (default) |
+   | `TRUST_PROXY` | `true` when directly behind Coolify's single trusted proxy |
 
-### Deploy steps
+   Generate each secret separately, for example in a server terminal:
 
-1. Push the repository to GitHub.
-2. In Render, create a new **Blueprint** instance from the repo (or create a Web Service manually).
-3. Render will use `render.yaml` defaults:
-   - Branch: `master`
-   - Plan: Free
-   - Build command: `pip install -r requirements.txt`
-   - Start command: `gunicorn app:app --bind 0.0.0.0:$PORT`
-4. Confirm environment variables:
-   - `SECRET_KEY` - generate a strong value
-   - `PYTHON_VERSION` - `3.11.11` (set in `render.yaml`)
-5. Deploy. The app will be available at your Render service URL.
+   ```sh
+   openssl rand -hex 32
+   ```
 
-### SQLite persistence note
+   Keep these values private and stable across deployments. No database server,
+   database password, `DATABASE_URL`, or `PORT` variable is needed with this Dockerfile.
+   `TRUST_PROXY=true` trusts one forwarded client IP and scheme; do not enable it if
+   clients can bypass the proxy. Reassess the trusted-hop configuration if adding
+   another proxy/CDN.
 
-The free Render configuration stores SQLite at `/tmp/hackathon.db`, which is **ephemeral** (registration and evaluation data resets on restart/redeploy). For persistence:
+6. Configure a domain, DNS, and **HTTPS**, then deploy.
+7. Use **GET `/healthz` on port 8000** for health checks. It checks database access
+   without running schema initialization.
+8. Log in at `/admin/login`, create your judges, submit a test registration, score
+   it, and redeploy to confirm the same registration/evaluation remains.
 
-- Attach a Render persistent disk and set `DATABASE_PATH=/var/data/hackathon.db`, or
-- Migrate to a managed database (e.g., Render PostgreSQL) and update the app DB configuration.
+Use **one container replica on one server**, and keep the default single Gunicorn
+worker initially. Registration-number allocation uses a SQLite write transaction
+to prevent duplicates under concurrent submissions. SQLite still serializes writes;
+load-test expected event traffic before increasing concurrency. Do not share the
+database over a network filesystem or scale it across servers. PostgreSQL would
+require a database-layer migration, not just an environment-variable change.
+
+### Existing data and backups
+
+- If registrations already exist, stop writes and take a backup before upgrading.
+  The local runtime database is ignored by Git and is **not included in deployments**.
+  Restore a consistent copy to the mounted `/data/hackathon.db` before starting the
+  new container, with write access for UID 10001.
+- In the application container terminal, create a consistent live SQLite backup:
+
+  ```sh
+  python -m flask --app app backup-db --output /data/backup-2026-12-03.db
+  ```
+
+  Use a new filename each time. This uses SQLite's backup API rather than copying
+  an actively written file. Schedule it using your server scheduler/container
+  execution tooling, and copy backups to secure storage **outside the server**.
+  A persistent volume alone does not protect against disk loss or accidental deletion.
+- To restore, stop the application, replace the database with a verified backup,
+  restore ownership, and restart. Test restoration before the event.
+
+## Validation
+
+With dependencies installed:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Tests create isolated temporary databases and random test credentials; no production
+environment variables or database are needed.
+
+## Render compatibility
+
+[render.yaml](render.yaml) remains available for Render deployments. Supply
+`ADMIN_PASSWORD` when prompted, in addition to the generated `SECRET_KEY`.
+Gunicorn uses Render's `$PORT` and health checks use `/healthz`.
+
+**The included free Render plan is not suitable for durable event data**:
+its `/tmp/hackathon.db` is ephemeral. Use a disk-capable plan, attach persistent
+storage, and change `DATABASE_PATH` to that mount before collecting registrations.

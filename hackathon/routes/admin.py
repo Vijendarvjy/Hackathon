@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from flask import flash, redirect, render_template, request, send_file, session, url_for
+from flask import flash, redirect, render_template, request, send_file, url_for
 from werkzeug.security import generate_password_hash
 
 from ..application import app
@@ -354,10 +354,6 @@ def admin_dashboard():
         }
         for row in track_count_rows
     }
-    track_registration_max = max(
-        (counts["registrations"] for counts in track_counts.values()),
-        default=0,
-    )
     selected_round_info = next(level for level in EVALUATION_LEVELS if level["key"] == selected_round)
     selected_reg_round_info = next((level for level in EVALUATION_LEVELS if level["key"] == reg_round), None)
     return render_template(
@@ -368,7 +364,6 @@ def admin_dashboard():
         judges=judges,
         stats=stats,
         track_counts=track_counts,
-        track_registration_max=track_registration_max,
         evaluation_levels=EVALUATION_LEVELS,
         selected_round=selected_round,
         selected_round_info=selected_round_info,
@@ -582,24 +577,15 @@ def admin_judges():
                 (username, generate_password_hash(password), name, now),
             )
             db.commit()
-            session["new_judge_credentials"] = {
-                "name": name,
-                "username": username,
-                "password": password,
-            }
-            flash(f"Judge '{name}' created successfully.", "success")
+            flash(f"Judge '{name}' created successfully. Share the password securely with the judge.", "success")
             return redirect(url_for("admin_judges"))
 
     judges = db.execute(
         "SELECT id, username, name, created_at FROM users WHERE role = 'judge' ORDER BY created_at DESC"
     ).fetchall()
-    new_judge_credentials = session.pop("new_judge_credentials", None)
-    reset_judge_credentials = session.pop("reset_judge_credentials", None)
     return render_template(
         "admin_judges.html",
         judges=judges,
-        new_judge_credentials=new_judge_credentials,
-        reset_judge_credentials=reset_judge_credentials,
     )
 
 
@@ -628,12 +614,7 @@ def admin_reset_judge_password(judge_id):
         (generate_password_hash(password), judge_id),
     )
     db.commit()
-    session["reset_judge_credentials"] = {
-        "name": judge["name"],
-        "username": judge["username"],
-        "password": password,
-    }
-    flash(f"Password reset for judge '{judge['name']}'.", "success")
+    flash(f"Password reset for judge '{judge['name']}'. Share the password securely with the judge.", "success")
     return redirect(url_for("admin_judges"))
 
 

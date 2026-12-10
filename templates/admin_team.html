@@ -15,6 +15,7 @@
   <section class="section card">
     <h3>Team Leader</h3>
     <form method="post" action="{{ url_for('admin_update_team_leader', registration_id=registration.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="inline">
         <div class="field">
           <label for="leader_name">Leader name *</label>
@@ -69,6 +70,7 @@
               <td colspan="3">
                 <div class="inline" style="align-items:flex-end;">
                   <form method="post" action="{{ url_for('admin_update_team_member', registration_id=registration.id, member_id=member.id) }}" class="inline" style="flex:1;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="field">
                       <label for="member-name-{{ member.id }}">Member name</label>
                       <input id="member-name-{{ member.id }}" name="member_name" type="text" value="{{ member.member_name }}" required>
@@ -80,6 +82,7 @@
                     <button type="submit" class="btn small">Save</button>
                   </form>
                   <form method="post" action="{{ url_for('admin_delete_team_member', registration_id=registration.id, member_id=member.id) }}" onsubmit="return confirm('Remove this team member?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn small secondary">Remove</button>
                   </form>
                 </div>
@@ -93,6 +96,7 @@
     </div>
 
     <form method="post" action="{{ url_for('admin_add_team_member', registration_id=registration.id) }}" class="card" style="margin-top:1rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <h4>Add a Team Member</h4>
       <div class="inline">
         <div class="field">
