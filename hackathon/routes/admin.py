@@ -111,8 +111,10 @@ def admin_update_team_leader(registration_id):
         or category is None
         or leader_gender not in {"Male", "Female", "Other", "Prefer not to say"}
         or not school_name
+        or not leader_contact
+        or not leader_email
     ):
-        flash("Leader name, a class from 6 to 9, gender, and school name are required.", "error")
+        flash("Leader name, class, gender, school, contact number, and email are required.", "error")
         return redirect(url_for("admin_manage_team", registration_id=registration_id))
 
     db.execute(
@@ -127,8 +129,8 @@ def admin_update_team_leader(registration_id):
             category,
             leader_gender,
             school_name,
-            leader_contact or None,
-            leader_email or None,
+            leader_contact,
+            leader_email,
             registration_id,
         ),
     )

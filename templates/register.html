@@ -146,12 +146,12 @@
         </div>
         <div class="inline">
           <div class="field">
-            <label for="leader_contact">Contact number (optional)</label>
-            <input type="text" id="leader_contact" name="leader_contact" value="{{ form.get('leader_contact', '') }}">
+            <label for="leader_contact">Contact number *</label>
+            <input type="tel" id="leader_contact" name="leader_contact" value="{{ form.get('leader_contact', '') }}" required>
           </div>
           <div class="field">
-            <label for="leader_email">Email (optional)</label>
-            <input type="email" id="leader_email" name="leader_email" value="{{ form.get('leader_email', '') }}">
+            <label for="leader_email">Email *</label>
+            <input type="email" id="leader_email" name="leader_email" value="{{ form.get('leader_email', '') }}" required>
           </div>
         </div>
       </fieldset>
