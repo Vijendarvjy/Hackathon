@@ -94,7 +94,7 @@ def register():
         leader_email = (request.form.get("leader_email") or "").strip()
 
         errors = []
-        if project_type not in {"Ideathon", "Hackathon"}:
+        if project_type not in {"Ideathon", "Buildathon"}:
             errors.append("Please select a valid project type.")
         valid_track_names = {t["name"] for t in TRACKS}
         if track not in valid_track_names:
