@@ -3,7 +3,7 @@
 {% block content %}
   <section class="section">
     <h2>Student Registration</h2>
-    <p class="muted">Register as a <strong>group</strong> of two or more students. A unique registration number will be generated after submission.</p>
+    <p class="muted">Register as a <strong>group</strong> of 2 to 4 students. A unique registration number will be generated after submission.</p>
     {% if registration_deadline %}
       <p class="muted">
         <strong>Registration deadline:</strong> {{ registration_deadline.strftime('%d %b %Y, %I:%M %p') }}
@@ -38,6 +38,21 @@
         <legend>Participation Details</legend>
         <input type="hidden" name="team_type" value="group">
         <p class="muted"><strong>Registration type:</strong> Group</p>
+        <div class="field">
+          <span class="field-label">Type of project *</span>
+          <div class="inline" style="gap:1.5rem;">
+            <label for="project_type_ideathon" style="display:flex; align-items:center; gap:0.4rem;">
+              <input type="radio" id="project_type_ideathon" name="project_type" value="Ideathon"
+                     {% if form.get('project_type') == 'Ideathon' %}checked{% endif %} required>
+              Ideathon
+            </label>
+            <label for="project_type_hackathon" style="display:flex; align-items:center; gap:0.4rem;">
+              <input type="radio" id="project_type_hackathon" name="project_type" value="Hackathon"
+                     {% if form.get('project_type') == 'Hackathon' %}checked{% endif %} required>
+              Hackathon
+            </label>
+          </div>
+        </div>
         <div class="inline">
           <div class="field">
             <label for="track">Track *</label>
@@ -67,9 +82,30 @@
 
       <fieldset>
         <legend>School &amp; Team Leader</legend>
+        <div class="inline">
+          <div class="field">
+            <label for="district_name">District *</label>
+            <select id="district_name" name="district_name" required>
+              <option value="">-- Select a district --</option>
+              {% for district_name in district_names %}
+                <option value="{{ district_name }}" {% if form.get('district_name') == district_name %}selected{% endif %}>{{ district_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="state_name">State *</label>
+            <select id="state_name" name="state_name" required disabled
+                    data-selected-state="{{ form.get('state_name', '') }}">
+              <option value="">-- Select a state --</option>
+            </select>
+          </div>
+        </div>
         <div class="field">
           <label for="school_name">School name *</label>
-          <input type="text" id="school_name" name="school_name" value="{{ form.get('school_name', '') }}" required>
+          <select id="school_name" name="school_name" required disabled
+                  data-selected-school="{{ form.get('school_name', '') }}">
+            <option value="">-- Select a school --</option>
+          </select>
         </div>
         <div class="inline">
           <div class="field">
@@ -79,6 +115,32 @@
           <div class="field">
             <label for="leader_class">Class / Grade *</label>
             <input type="text" id="leader_class" name="leader_class" value="{{ form.get('leader_class', '') }}" required>
+          </div>
+          <div class="field">
+            <span class="field-label">Category *</span>
+            <div class="inline" style="gap:1.5rem;">
+              <label for="category_junior" style="display:flex; align-items:center; gap:0.4rem;">
+                <input type="radio" id="category_junior" value="Junior" disabled
+                       {% if form.get('category') == 'Junior' %}checked{% endif %}>
+                Junior
+              </label>
+              <label for="category_senior" style="display:flex; align-items:center; gap:0.4rem;">
+                <input type="radio" id="category_senior" value="Senior" disabled
+                       {% if form.get('category') == 'Senior' %}checked{% endif %}>
+                Senior
+              </label>
+            </div>
+            <input type="hidden" id="category" name="category" value="{{ form.get('category', '') }}">
+            <div class="help">Automatically selected from the leader's class: 6–7 Junior, 8–9 Senior.</div>
+          </div>
+          <div class="field">
+            <label for="leader_gender">Gender *</label>
+            <select id="leader_gender" name="leader_gender" required>
+              <option value="">-- Select gender --</option>
+              {% for gender in ['Male', 'Female', 'Other', 'Prefer not to say'] %}
+                <option value="{{ gender }}" {% if form.get('leader_gender') == gender %}selected{% endif %}>{{ gender }}</option>
+              {% endfor %}
+            </select>
           </div>
         </div>
         <div class="inline">
@@ -95,7 +157,7 @@
 
       <fieldset id="group-members-fieldset">
         <legend>Group Members</legend>
-        <p class="help">For group registrations, add at least 1 additional member besides the leader. You can add as many members as needed. Leave an unused member row blank or remove it.</p>
+        <p class="help">Add 1 to 3 additional members besides the leader. A group must contain 2 to 4 students in total.</p>
         <div id="members-container">
           {% for i in member_indices %}
             <div class="inline member-row" data-index="{{ i }}">
@@ -128,6 +190,73 @@
 
   <script>
     (function () {
+      var schoolOptions = {{ school_options | tojson }};
+      var districtSelect = document.getElementById('district_name');
+      var stateSelect = document.getElementById('state_name');
+      var schoolSelect = document.getElementById('school_name');
+      var leaderClassInput = document.getElementById('leader_class');
+      var categoryInput = document.getElementById('category');
+      var juniorRadio = document.getElementById('category_junior');
+      var seniorRadio = document.getElementById('category_senior');
+
+      function updateCategory() {
+        var classNumber = parseInt(leaderClassInput.value.match(/\d+/), 10);
+        var category = classNumber >= 6 && classNumber <= 7
+          ? 'Junior'
+          : classNumber >= 8 && classNumber <= 9
+            ? 'Senior'
+            : '';
+        categoryInput.value = category;
+        juniorRadio.checked = category === 'Junior';
+        seniorRadio.checked = category === 'Senior';
+      }
+
+      function setOptions(select, values, placeholder, selectedValue) {
+        select.innerHTML = '';
+        var placeholderOption = document.createElement('option');
+        placeholderOption.value = '';
+        placeholderOption.textContent = placeholder;
+        select.appendChild(placeholderOption);
+
+        values.forEach(function (value) {
+          var option = document.createElement('option');
+          option.value = value;
+          option.textContent = value;
+          option.selected = value === selectedValue;
+          select.appendChild(option);
+        });
+
+        select.disabled = values.length === 0;
+      }
+
+      function updateStates() {
+        var district = districtSelect.value;
+        var selectedState = stateSelect.getAttribute('data-selected-state') || '';
+        var states = district && schoolOptions[district]
+          ? Object.keys(schoolOptions[district])
+          : [];
+        setOptions(stateSelect, states, '-- Select a state --', selectedState);
+        stateSelect.setAttribute('data-selected-state', '');
+        updateSchools();
+      }
+
+      function updateSchools() {
+        var district = districtSelect.value;
+        var state = stateSelect.value;
+        var selectedSchool = schoolSelect.getAttribute('data-selected-school') || '';
+        var schools = district && state && schoolOptions[district] && schoolOptions[district][state]
+          ? schoolOptions[district][state]
+          : [];
+        setOptions(schoolSelect, schools, '-- Select a school --', selectedSchool);
+        schoolSelect.setAttribute('data-selected-school', '');
+      }
+
+      districtSelect.addEventListener('change', updateStates);
+      stateSelect.addEventListener('change', updateSchools);
+      leaderClassInput.addEventListener('input', updateCategory);
+      updateStates();
+      updateCategory();
+
       var container = document.getElementById('members-container');
       var addBtn = document.getElementById('add-member');
 
@@ -139,6 +268,15 @@
           if (!isNaN(idx) && idx > maxIdx) maxIdx = idx;
         });
         return maxIdx + 1;
+      }
+
+      function updateMemberControls() {
+        var rows = container.querySelectorAll('.member-row');
+        addBtn.disabled = rows.length >= 3;
+        rows.forEach(function (row) {
+          var removeBtn = row.querySelector('.remove-member');
+          removeBtn.disabled = rows.length <= 1;
+        });
       }
 
       function renumberLabels() {
@@ -169,6 +307,7 @@
           '</div>';
         container.appendChild(row);
         renumberLabels();
+        updateMemberControls();
       });
 
       container.addEventListener('click', function (e) {
@@ -177,12 +316,15 @@
           if (rows.length > 1) {
             e.target.closest('.member-row').remove();
             renumberLabels();
+            updateMemberControls();
           } else {
             var inputs = rows[0].querySelectorAll('input');
             inputs.forEach(function (inp) { inp.value = ''; });
           }
         }
       });
+
+      updateMemberControls();
 
     })();
   </script>

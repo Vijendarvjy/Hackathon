@@ -4,7 +4,14 @@ from flask import flash, redirect, render_template, request, session, url_for
 
 from ..application import app
 from ..auth import authenticate
-from ..config import DEFAULT_EVALUATION_LEVEL, EVALUATION_LEVELS, TRACKS
+from ..config import (
+    DEFAULT_EVALUATION_LEVEL,
+    DISTRICT_NAMES,
+    EVALUATION_LEVELS,
+    SCHOOL_OPTIONS,
+    TRACKS,
+    get_category_for_class,
+)
 from ..database import (
     generate_registration_number,
     get_db,
@@ -68,19 +75,24 @@ def register():
         if not registration_open:
             flash("Registration deadline has passed. New registrations are closed.", "error")
             return render_template("register.html", form=request.form)
-        team_type = (request.form.get("team_type") or "").strip()
+        team_type = "group"
+        project_type = (request.form.get("project_type") or "").strip()
         track = (request.form.get("track") or "").strip()
         problem_title = (request.form.get("problem_title") or "").strip()
         problem_description = (request.form.get("problem_description") or "").strip()
+        district_name = (request.form.get("district_name") or "").strip()
+        state_name = (request.form.get("state_name") or "").strip()
         school_name = (request.form.get("school_name") or "").strip()
         leader_name = (request.form.get("leader_name") or "").strip()
         leader_class = (request.form.get("leader_class") or "").strip()
+        category = get_category_for_class(leader_class)
+        leader_gender = (request.form.get("leader_gender") or "").strip()
         leader_contact = (request.form.get("leader_contact") or "").strip()
         leader_email = (request.form.get("leader_email") or "").strip()
 
         errors = []
-        if team_type != "group":
-            errors.append("Only group registrations are accepted. Please register as a group.")
+        if project_type not in {"Ideathon", "Hackathon"}:
+            errors.append("Please select a valid project type.")
         valid_track_names = {t["name"] for t in TRACKS}
         if track not in valid_track_names:
             errors.append("Please select a valid track.")
@@ -88,32 +100,42 @@ def register():
             errors.append("Problem/solution title is required.")
         if not problem_description:
             errors.append("Problem description is required.")
+        if not district_name or district_name not in DISTRICT_NAMES:
+            errors.append("Please select a valid district.")
+        if not state_name or state_name not in SCHOOL_OPTIONS.get(district_name, {}):
+            errors.append("Please select a valid state.")
         if not school_name:
             errors.append("School name is required.")
+        elif school_name not in SCHOOL_OPTIONS.get(district_name, {}).get(state_name, []):
+            errors.append("Please select a valid school.")
         if not leader_name:
             errors.append("Leader/student name is required.")
         if not leader_class:
             errors.append("Leader/student class is required.")
+        elif category is None:
+            errors.append("Class/grade must be from 6 to 9.")
+        if leader_gender not in {"Male", "Female", "Other", "Prefer not to say"}:
+            errors.append("Please select a valid gender.")
 
         members = []
-        if team_type == "group":
-            member_indices = set()
-            for key in request.form.keys():
-                if key.startswith("member_") and key.endswith("_name"):
-                    middle = key[len("member_") : -len("_name")]
-                    if middle.isdigit():
-                        member_indices.add(int(middle))
-            for i in sorted(member_indices):
-                name = (request.form.get(f"member_{i}_name") or "").strip()
-                cls = (request.form.get(f"member_{i}_class") or "").strip()
-                if name or cls:
-                    if not name or not cls:
-                        errors.append(f"Member {i}: please provide both name and class, or leave both blank.")
-                    else:
-                        members.append((name, cls))
-            # Group registration must include at least one additional member besides the leader.
-            if len(members) < 1:
-                errors.append("Group registration must include at least one additional member besides the leader.")
+        member_indices = set()
+        for key in request.form.keys():
+            if key.startswith("member_") and key.endswith("_name"):
+                middle = key[len("member_") : -len("_name")]
+                if middle.isdigit():
+                    member_indices.add(int(middle))
+        for i in sorted(member_indices):
+            name = (request.form.get(f"member_{i}_name") or "").strip()
+            cls = (request.form.get(f"member_{i}_class") or "").strip()
+            if name or cls:
+                if not name or not cls:
+                    errors.append(f"Member {i}: please provide both name and class, or leave both blank.")
+                else:
+                    members.append((name, cls))
+        if len(members) < 1:
+            errors.append("A group must include at least 2 students in total.")
+        elif len(members) > 3:
+            errors.append("A group can include at most 4 students in total.")
 
         if errors:
             for e in errors:
@@ -129,19 +151,22 @@ def register():
         cur = db.execute(
             """
             INSERT INTO registrations
-            (registration_number, team_type, track, problem_title, problem_description,
-             school_name, leader_name, leader_class, leader_contact, leader_email, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (registration_number, team_type, project_type, track, problem_title, problem_description,
+             school_name, leader_name, leader_class, category, leader_gender, leader_contact, leader_email, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 reg_no,
                 team_type,
+                project_type,
                 track,
                 problem_title,
                 problem_description,
                 school_name,
                 leader_name,
                 leader_class,
+                category,
+                leader_gender,
                 leader_contact or None,
                 leader_email or None,
                 now,

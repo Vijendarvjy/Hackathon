@@ -13,10 +13,11 @@
       <tr><th>Registration number</th><td>{{ registration.registration_number }}</td></tr>
       <tr><th>Type</th><td>{{ registration.team_type|capitalize }}</td></tr>
       <tr><th>Track</th><td>{{ registration.track }}</td></tr>
+      <tr><th>Type of project</th><td>{{ registration.project_type }}</td></tr>
       <tr><th>Project / Solution title</th><td>{{ registration.problem_title }}</td></tr>
       <tr><th>Problem &amp; solution</th><td>{{ registration.problem_description }}</td></tr>
       <tr><th>School</th><td>{{ registration.school_name }}</td></tr>
-      <tr><th>Leader / Student</th><td>{{ registration.leader_name }} (Class {{ registration.leader_class }})</td></tr>
+      <tr><th>Leader / Student</th><td>{{ registration.leader_name }} (Class {{ registration.leader_class }}, Category: {{ registration.category }}, Gender: {{ registration.leader_gender }})</td></tr>
       {% if registration.leader_contact %}<tr><th>Contact</th><td>{{ registration.leader_contact }}</td></tr>{% endif %}
       {% if registration.leader_email %}<tr><th>Email</th><td>{{ registration.leader_email }}</td></tr>{% endif %}
     </table>

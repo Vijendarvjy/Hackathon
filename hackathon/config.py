@@ -1,6 +1,54 @@
+import csv
 import os
+import re
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+MIN_JUDGE_PASSWORD_LENGTH = 6
+
+with open(
+    os.path.join(DATA_DIR, "schools.csv"),
+    encoding="utf-8",
+    newline="",
+) as schools_file:
+    _school_records = [
+        {
+            "district": row["district"].strip(),
+            "state": row["state"].strip(),
+            "school_name": row["school_name"].strip(),
+        }
+        for row in csv.DictReader(schools_file)
+        if row["district"].strip()
+        and row["state"].strip()
+        and row["school_name"].strip()
+    ]
+
+SCHOOL_OPTIONS = {}
+for record in _school_records:
+    district = record["district"]
+    state = record["state"]
+    school_name = record["school_name"]
+    district_states = SCHOOL_OPTIONS.setdefault(district, {})
+    district_states.setdefault(state, [])
+    if school_name not in district_states[state]:
+        district_states[state].append(school_name)
+
+DISTRICT_NAMES = tuple(SCHOOL_OPTIONS)
+SCHOOL_NAMES = tuple(
+    dict.fromkeys(record["school_name"] for record in _school_records)
+)
+
+
+def get_category_for_class(value):
+    match = re.search(r"\d+", value)
+    if not match:
+        return None
+    class_number = int(match.group())
+    if 6 <= class_number <= 7:
+        return "Junior"
+    if 8 <= class_number <= 9:
+        return "Senior"
+    return None
 
 # Allow overriding the SQLite path (for example, a Render persistent disk).
 _database_override = os.environ.get("DATABASE_PATH")
@@ -48,6 +96,10 @@ TRACKS = [
         "name": "AI for good (optional, Class 8-9)",
         "examples": "Simple image or sound classifier, plus a discussion of where it could go wrong",
     },
+    {
+        "name": "Gaming creativity and fun",
+        "examples": "An educational game, creative game design, or a fun solution with a positive purpose",
+    },
 ]
 
 
@@ -65,28 +117,16 @@ JUDGING_PARAMETERS = [
         "weight": 20,
     },
     {
-        "key": "solution_usefulness",
-        "label": "Working and Useful Solution",
-        "description": "Whether the solution works and is useful to its users.",
+        "key": "solution_and_technology",
+        "label": "Solution and Use of Technology",
+        "description": "Whether the solution is useful and uses technology appropriately for the students' age and available resources.",
+        "weight": 35,
+    },
+    {
+        "key": "teamwork_and_presentation",
+        "label": "Teamwork and Presentation",
+        "description": "Teamwork, each member's understanding, and how clearly the team presents what they learned.",
         "weight": 20,
-    },
-    {
-        "key": "technology_use",
-        "label": "Use of Technology",
-        "description": "Appropriate use of technology relative to the students' age and available resources.",
-        "weight": 15,
-    },
-    {
-        "key": "teamwork",
-        "label": "Teamwork and Understanding",
-        "description": "Teamwork and each member's understanding of the project.",
-        "weight": 10,
-    },
-    {
-        "key": "project_explanation",
-        "label": "Project Explanation and Learning",
-        "description": "How clearly the team explains the project and what they learned.",
-        "weight": 10,
     },
 ]
 

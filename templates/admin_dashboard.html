@@ -12,15 +12,14 @@
 
     <div class="stats">
       <div class="stat stat-color-1"><div class="num">{{ stats.total_registrations }}</div><div>Total registrations</div></div>
-      <div class="stat stat-color-2"><div class="num">{{ stats.solo }}</div><div>Solo</div></div>
-      <div class="stat stat-color-3"><div class="num">{{ stats.group }}</div><div>Group</div></div>
+      <div class="stat stat-color-2"><div class="num">{{ stats.group }}</div><div>Group registrations</div></div>
       <div class="stat stat-color-4"><div class="num">{{ stats.evaluated }}</div><div>Evaluated in {{ selected_round_info.short_label }}</div></div>
       <div class="stat stat-color-5"><div class="num">{{ stats.judges }}</div><div>Judge accounts</div></div>
     </div>
 
     <div class="actions">
       <a class="btn" href="{{ url_for('admin_judges') }}">Manage Judges</a>
-      <a class="btn" href="{{ url_for('admin_export_registrations_csv', **reg_filters) }}" style="background: #1d6f42;">Export Registrations (CSV)</a>
+      <a class="btn" href="{{ url_for('admin_export_registrations_csv', **reg_filters) }}">Export Registrations (CSV)</a>
       <a class="btn secondary" href="{{ url_for('index') }}">View Public Site</a>
     </div>
   </section>
@@ -56,7 +55,7 @@
         {% set theme_stats = track_counts.get(track.name, {}) %}
         <a
           class="card track-card theme-dashboard-card track-color-{{ loop.index }}"
-          href="{{ url_for('admin_dashboard', round=selected_round, reg_round='all', track=track.name, team_type='all', q='') }}#all-registrations"
+          href="{{ url_for('admin_dashboard', round=selected_round, reg_round='all', track=track.name, q='') }}#all-registrations"
           style="text-decoration:none;"
         >
           <div class="track-art track-art-{{ loop.index }}" aria-hidden="true"></div>
@@ -169,10 +168,8 @@
             <th>Avg Total</th>
             <th>Avg: Problem /25</th>
             <th>Avg: Creativity /20</th>
-            <th>Avg: Usefulness /20</th>
-            <th>Avg: Technology /15</th>
-            <th>Avg: Teamwork /10</th>
-            <th>Avg: Explanation /10</th>
+            <th>Avg: Solution &amp; Technology /35</th>
+            <th>Avg: Teamwork &amp; Presentation /20</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -195,10 +192,8 @@
               <td>{% if r.avg_total is not none %}<strong>{{ "%.2f"|format(r.avg_total) }}</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
               <td>{{ "%.2f"|format(r.avg_problem_understanding) if r.avg_problem_understanding is not none else "—" }}</td>
               <td>{{ "%.2f"|format(r.avg_creativity) if r.avg_creativity is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_solution_usefulness) if r.avg_solution_usefulness is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_technology_use) if r.avg_technology_use is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_teamwork) if r.avg_teamwork is not none else "—" }}</td>
-              <td>{{ "%.2f"|format(r.avg_project_explanation) if r.avg_project_explanation is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.avg_solution_and_technology) if r.avg_solution_and_technology is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.avg_teamwork_and_presentation) if r.avg_teamwork_and_presentation is not none else "—" }}</td>
               <td>
                 <div class="actions" style="gap:0.25rem;">
                   <form method="post" action="{{ url_for('admin_update_round_status', registration_id=r.id) }}" class="inline-form">
@@ -220,7 +215,7 @@
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="13" class="muted">No teams in this round yet.</td></tr>
+            <tr><td colspan="11" class="muted">No teams in this round yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -252,14 +247,6 @@
           </select>
         </div>
         <div class="field">
-          <label for="team_type">Team Type</label>
-          <select id="team_type" name="team_type">
-            <option value="all" {% if reg_filters.team_type == 'all' %}selected{% endif %}>All Types</option>
-            <option value="solo" {% if reg_filters.team_type == 'solo' %}selected{% endif %}>Solo</option>
-            <option value="group" {% if reg_filters.team_type == 'group' %}selected{% endif %}>Group</option>
-          </select>
-        </div>
-        <div class="field">
           <label for="q">Search</label>
           <input id="q" name="q" type="text" value="{{ reg_filters.q }}" placeholder="Reg no, school, leader, title">
         </div>
@@ -267,7 +254,7 @@
       <div class="actions" style="margin-top:0.75rem;">
         <button type="submit" class="btn">Apply Filters</button>
         <a class="btn secondary" href="{{ url_for('admin_dashboard', round=selected_round) }}">Clear</a>
-        <a class="btn" href="{{ url_for('admin_export_registrations_csv', **reg_filters) }}" style="background: #1d6f42;">Export CSV</a>
+        <a class="btn" href="{{ url_for('admin_export_registrations_csv', **reg_filters) }}">Export CSV</a>
       </div>
     </form>
     <div class="table-wrap">
@@ -275,7 +262,6 @@
         <thead>
           <tr>
             <th>Reg. No.</th>
-            <th>Type</th>
             <th>Track</th>
             <th>Project title</th>
             <th>Problem &amp; solution</th>
@@ -291,7 +277,6 @@
           {% for reg in registrations %}
             <tr>
               <td><strong>{{ reg.registration_number }}</strong></td>
-              <td>{{ reg.team_type|capitalize }}</td>
               <td>{{ reg.track }}</td>
               <td>{{ reg.problem_title }}</td>
               <td>{{ reg.problem_description }}</td>
@@ -303,8 +288,6 @@
                   <ul style="margin:0; padding-left:1.1rem;">
                     {% for m in ms %}<li>{{ m.member_name }} (Class {{ m.member_class }})</li>{% endfor %}
                   </ul>
-                {% else %}
-                  <span class="muted">Solo</span>
                 {% endif %}
               </td>
               <td>
@@ -316,7 +299,7 @@
               <td><a class="btn small" href="{{ url_for('admin_manage_team', registration_id=reg.id) }}">Manage Team</a></td>
             </tr>
           {% else %}
-            <tr><td colspan="11" class="muted">No registrations yet.</td></tr>
+            <tr><td colspan="10" class="muted">No registrations yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
