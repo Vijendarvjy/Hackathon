@@ -117,7 +117,7 @@
         <tbody>
           {% for level in evaluation_levels %}
             {% set c = round_counts.get(level.key, {}) %}
-            <tr {% if selected_round == level.key %}style="background:#eef7ff;"{% endif %}>
+            <tr {% if selected_round == level.key %}style="background:#edf8fc;"{% endif %}>
               <td><a href="{{ url_for('admin_dashboard', round=level.key) }}" target="_blank" rel="noopener"><strong>{{ level.label }}</strong></a></td>
               <td>{{ level.mode }}</td>
               <td>{{ c.get('active', 0) }}</td>
