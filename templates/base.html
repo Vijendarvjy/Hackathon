@@ -22,6 +22,16 @@
       <nav aria-label="{% if current_user and current_user.role in ['admin', 'judge'] %}{{ current_user.role|capitalize }} panel{% else %}Main{% endif %} navigation">
         {% if current_user and current_user.role == 'admin' %}
           <a href="{{ url_for('admin_dashboard') }}" class="{% if request.endpoint == 'admin_dashboard' %}active{% endif %}">Dashboard</a>
+          <details class="admin-nav-menu {% if request.endpoint == 'admin_evaluations' %}active{% endif %}">
+            <summary>Evaluation Tracking</summary>
+            <div class="admin-nav-submenu">
+              {% for level in evaluation_levels %}
+                <a href="{{ url_for('admin_evaluations', round_key=level.key) }}" class="{% if request.endpoint == 'admin_evaluations' and selected_round == level.key %}active{% endif %}">
+                  {{ level.short_label }}
+                </a>
+              {% endfor %}
+            </div>
+          </details>
           <a href="{{ url_for('admin_judges') }}" class="{% if request.endpoint == 'admin_judges' %}active{% endif %}">Manage Judges</a>
           <a href="{{ url_for('index') }}">Public Site</a>
           <form method="post" action="{{ url_for('logout') }}">

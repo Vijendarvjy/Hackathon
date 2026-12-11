@@ -266,6 +266,24 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn(b">Public Site</a>", dashboard.data)
         self.assertNotIn(b'class="hero"', dashboard.data)
 
+    def test_admin_dashboard_separates_registration_and_evaluation_views(self):
+        self.login()
+        dashboard = self.client.get("/admin")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b"Evaluation Tracking", dashboard.data)
+        self.assertIn(b"All Registrations", dashboard.data)
+        self.assertNotIn(b"Evaluation Results", dashboard.data)
+
+        for level in ("school", "online_screening", "regional_finals", "national_finals"):
+            with self.subTest(level=level):
+                response = self.client.get(f"/admin/evaluations/{level}")
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"Evaluation tracking", response.data)
+                self.assertIn(b"compact-evaluations", response.data)
+                self.assertIn(b"No teams are currently in this round.", response.data)
+
+        self.assertEqual(self.client.get("/admin/evaluations/invalid").status_code, 302)
+
     def test_judge_panel_has_round_navigation_without_hero(self):
         self.create_judge()
         judge = app.test_client()

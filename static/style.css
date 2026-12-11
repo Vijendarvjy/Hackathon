@@ -73,6 +73,49 @@ nav form { margin: 0; }
 .panel-header .brand .tagline { display: none; }
 .panel-page .container { max-width: 1240px; }
 .panel-page .section:first-of-type { margin-top: 1.2rem; }
+.admin-nav-menu { position: relative; }
+.admin-nav-menu summary {
+  cursor: pointer;
+  list-style: none;
+  color: #eef8fb;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.admin-nav-menu summary::-webkit-details-marker { display: none; }
+.admin-nav-menu summary::after { content: " ▾"; font-size: 0.75rem; }
+.admin-nav-menu[open] summary,
+.admin-nav-menu.active summary,
+.admin-nav-menu summary:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.admin-nav-submenu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  min-width: 210px;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+}
+.admin-nav-submenu a {
+  display: block;
+  color: var(--navy);
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+}
+.admin-nav-submenu a:hover,
+.admin-nav-submenu a.active {
+  color: var(--primary-dark);
+  background: #edf8fc;
+  border-color: transparent;
+}
 .hero {
   position: relative;
   isolation: isolate;
@@ -331,6 +374,74 @@ td { font-size: 0.88rem; }
 .theme-registration-count span { color: var(--muted); }
 .theme-dashboard-stats { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 0.8rem; color: var(--muted); font-size: 0.88rem; }
 .theme-dashboard-stats strong { color: var(--text); }
+.registration-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.team-details { margin-top: 0.45rem; font-size: 0.82rem; }
+.team-details summary { cursor: pointer; color: var(--primary-dark); font-weight: 700; }
+.team-details ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+.evaluation-page-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.evaluation-page-header h2 { margin: 0; }
+.evaluation-page-header .eyebrow { color: var(--primary-dark); }
+.evaluation-level-tabs {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.evaluation-level-tabs a {
+  flex: 1 0 auto;
+  padding: 0.55rem 0.75rem;
+  border-radius: 7px;
+  color: var(--navy);
+  text-decoration: none;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.evaluation-level-tabs a:hover,
+.evaluation-level-tabs a.active {
+  color: #fff;
+  background: var(--navy);
+}
+.compact-evaluations { margin-top: 1rem; }
+.evaluation-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+.evaluation-summary div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.evaluation-summary strong { color: var(--navy); font-size: 1.25rem; }
+.evaluation-summary span { color: var(--muted); font-size: 0.82rem; }
+.compact-evaluations th,
+.compact-evaluations td { padding: 0.48rem 0.55rem; font-size: 0.82rem; white-space: nowrap; }
+.compact-evaluations td:nth-child(2) { white-space: normal; min-width: 220px; }
+.round-status-form { display: flex; align-items: center; gap: 0.35rem; }
+.round-status-form select { width: 125px; min-height: 34px; padding: 0.35rem 0.45rem; font-size: 0.82rem; }
+.round-status-form .btn { padding: 0.35rem 0.55rem; }
 .param-card { border-top: 3px solid var(--primary); background: linear-gradient(145deg, #fff, #f5fbfd); }
 .param-card h3 { margin-bottom: 0.4rem; color: var(--navy); }
 .param-color-1 { border-top-color: var(--accent); }
@@ -347,6 +458,11 @@ footer { margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--bord
   .brand h1 { font-size: 1.15rem; }
   nav { width: 100%; }
   nav a, .nav-logout { flex: 1 1 auto; text-align: center; }
+  .admin-nav-menu { flex: 1 1 100%; }
+  .admin-nav-menu summary { text-align: center; }
+  .admin-nav-submenu { position: static; width: 100%; margin-top: 0.35rem; }
+  .evaluation-page-header { align-items: flex-start; flex-direction: column; }
+  .evaluation-summary { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
   .hero { min-height: 360px; padding: 1.5rem; }
   .hero::after {
     background: linear-gradient(90deg, rgba(6, 29, 45, 0.94), rgba(7, 91, 120, 0.68));

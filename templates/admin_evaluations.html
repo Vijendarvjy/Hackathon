@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ selected_round_info.short_label }} Evaluation - Nirmaan National School Hackathon{% endblock %}
+{% block body_class %}panel-page admin-panel{% endblock %}
+{% block header_class %} panel-header{% endblock %}
+{% block content %}
+  <section class="section evaluation-page-header">
+    <div>
+      <p class="eyebrow">Evaluation tracking</p>
+      <h2>{{ selected_round_info.label }}</h2>
+      <p class="muted">{{ selected_round_info.mode }} · Average scores are calculated across judges.</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a>
+  </section>
+
+  <nav class="evaluation-level-tabs" aria-label="Evaluation levels">
+    {% for level in evaluation_levels %}
+      <a href="{{ url_for('admin_evaluations', round_key=level.key) }}" class="{% if level.key == selected_round %}active{% endif %}">
+        {{ level.short_label }}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <section class="section compact-evaluations">
+    <div class="evaluation-summary">
+      <div><strong>{{ results|length }}</strong><span>Teams in round</span></div>
+      <div><strong>{{ results|selectattr('eval_count')|list|length }}</strong><span>Evaluated</span></div>
+      <div><strong>{{ results|selectattr('round_status', 'equalto', 'qualified')|list|length }}</strong><span>Qualified</span></div>
+      <div><strong>{{ results|selectattr('round_status', 'equalto', 'not_qualified')|list|length }}</strong><span>Not qualified</span></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Registration</th>
+            <th>Team</th>
+            <th>Judges</th>
+            <th>Total</th>
+            <th>Problem /35</th>
+            <th>Creative /20</th>
+            <th>Solution /25</th>
+            <th>Teamwork /20</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for result in results %}
+            <tr>
+              <td><strong>{{ result.registration_number }}</strong><div class="muted">{{ result.track }}</div></td>
+              <td><strong>{{ result.problem_title }}</strong><div class="muted">{{ result.school_name }} · {{ result.leader_name }}</div></td>
+              <td>{{ result.eval_count or 0 }}</td>
+              <td>{% if result.avg_total is not none %}<strong>{{ "%.1f"|format(result.avg_total) }}</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{{ "%.1f"|format(result.avg_problem_understanding) if result.avg_problem_understanding is not none else "—" }}</td>
+              <td>{{ "%.1f"|format(result.avg_creativity) if result.avg_creativity is not none else "—" }}</td>
+              <td>{{ "%.1f"|format(result.avg_solution_and_technology) if result.avg_solution_and_technology is not none else "—" }}</td>
+              <td>{{ "%.1f"|format(result.avg_teamwork_and_presentation) if result.avg_teamwork_and_presentation is not none else "—" }}</td>
+              <td>
+                <form method="post" action="{{ url_for('admin_update_round_status', registration_id=result.id) }}" class="round-status-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="round" value="{{ selected_round }}">
+                  <select name="status" aria-label="Status for {{ result.registration_number }}">
+                    <option value="pending" {% if result.round_status == 'pending' %}selected{% endif %}>Pending</option>
+                    <option value="qualified" {% if result.round_status == 'qualified' %}selected{% endif %}>Qualified</option>
+                    <option value="not_qualified" {% if result.round_status == 'not_qualified' %}selected{% endif %}>Not qualified</option>
+                  </select>
+                  <button type="submit" class="btn small">Save</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="9" class="muted">No teams are currently in this round.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

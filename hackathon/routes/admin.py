@@ -63,6 +63,28 @@ def _query_registrations(db, filters, include_round_status=False):
     return db.execute(sql, params).fetchall()
 
 
+def _round_results(db, round_key):
+    return db.execute(
+        """
+        SELECT r.id, r.registration_number, r.team_type, r.track, r.problem_title,
+               r.school_name, r.leader_name,
+               rr.status as round_status,
+               COUNT(e.id) as eval_count,
+               ROUND(AVG(e.total_score), 1) as avg_total,
+               ROUND(AVG(e.problem_understanding), 2) as avg_problem_understanding,
+               ROUND(AVG(e.creativity), 2) as avg_creativity,
+               ROUND(AVG(e.solution_and_technology), 2) as avg_solution_and_technology,
+               ROUND(AVG(e.teamwork_and_presentation), 2) as avg_teamwork_and_presentation
+        FROM registrations r
+        INNER JOIN registration_rounds rr ON rr.registration_id = r.id AND rr.round = ?
+        LEFT JOIN evaluations e ON e.registration_id = r.id AND e.round = ?
+        GROUP BY r.id, rr.status
+        ORDER BY avg_total IS NULL, avg_total DESC, r.created_at ASC
+        """,
+        (round_key, round_key),
+    ).fetchall()
+
+
 @app.route("/admin/registrations/<int:registration_id>/team")
 @login_required(role="admin")
 def admin_manage_team(registration_id):
@@ -262,9 +284,6 @@ def admin_delete_team_member(registration_id, member_id):
 @login_required(role="admin")
 def admin_dashboard():
     db = get_db()
-    selected_round = request.args.get("round", DEFAULT_EVALUATION_LEVEL)
-    if selected_round not in EVALUATION_LEVEL_KEYS:
-        selected_round = DEFAULT_EVALUATION_LEVEL
     reg_filters = _registration_filters(request.args)
     reg_round = reg_filters["reg_round"]
     registrations = _query_registrations(db, reg_filters, include_round_status=True)
@@ -275,26 +294,6 @@ def admin_dashboard():
             "FROM team_members WHERE registration_id = ? ORDER BY id",
             (r["id"],),
         ).fetchall()
-
-    results = db.execute(
-        """
-        SELECT r.id, r.registration_number, r.team_type, r.track, r.problem_title,
-               r.school_name, r.leader_name,
-               rr.status as round_status,
-               COUNT(e.id) as eval_count,
-               ROUND(AVG(e.total_score), 1) as avg_total,
-               ROUND(AVG(e.problem_understanding), 2) as avg_problem_understanding,
-               ROUND(AVG(e.creativity), 2) as avg_creativity,
-               ROUND(AVG(e.solution_and_technology), 2) as avg_solution_and_technology,
-               ROUND(AVG(e.teamwork_and_presentation), 2) as avg_teamwork_and_presentation
-        FROM registrations r
-        INNER JOIN registration_rounds rr ON rr.registration_id = r.id AND rr.round = ?
-        LEFT JOIN evaluations e ON e.registration_id = r.id AND e.round = ?
-        GROUP BY r.id, rr.status
-        ORDER BY avg_total IS NULL, avg_total DESC, r.created_at ASC
-        """,
-        (selected_round, selected_round),
-    ).fetchall()
 
     round_counts = {}
     for level in EVALUATION_LEVELS:
@@ -338,7 +337,9 @@ def admin_dashboard():
     stats = {
         "total_registrations": all_reg_stats["total_registrations"] or 0,
         "group": all_reg_stats["group_count"] or 0,
-        "evaluated": sum(1 for r in results if r["eval_count"] and r["eval_count"] > 0),
+        "evaluated": db.execute(
+            "SELECT COUNT(DISTINCT registration_id) FROM evaluations"
+        ).fetchone()[0],
         "judges": len(judges),
     }
     track_count_rows = db.execute(
@@ -348,13 +349,10 @@ def admin_dashboard():
                COUNT(DISTINCT e.registration_id) as evaluated,
                COUNT(DISTINCT CASE WHEN rr.status = 'qualified' THEN r.id END) as qualified
         FROM registrations r
-        LEFT JOIN registration_rounds rr
-            ON rr.registration_id = r.id AND rr.round = ?
-        LEFT JOIN evaluations e
-            ON e.registration_id = r.id AND e.round = ?
+        LEFT JOIN registration_rounds rr ON rr.registration_id = r.id
+        LEFT JOIN evaluations e ON e.registration_id = r.id AND e.round = rr.round
         GROUP BY r.track
         """,
-        (selected_round, selected_round),
     ).fetchall()
     track_counts = {
         row["track"]: {
@@ -364,24 +362,41 @@ def admin_dashboard():
         }
         for row in track_count_rows
     }
-    selected_round_info = next(level for level in EVALUATION_LEVELS if level["key"] == selected_round)
     selected_reg_round_info = next((level for level in EVALUATION_LEVELS if level["key"] == reg_round), None)
     return render_template(
         "admin_dashboard.html",
         registrations=registrations,
         members_by_reg=members_by_reg,
-        results=results,
         judges=judges,
         stats=stats,
         track_counts=track_counts,
         evaluation_levels=EVALUATION_LEVELS,
-        selected_round=selected_round,
-        selected_round_info=selected_round_info,
         round_counts=round_counts,
         reg_round=reg_round,
         selected_reg_round_info=selected_reg_round_info,
         reg_filters=reg_filters,
         tracks=TRACKS,
+    )
+
+
+@app.route("/admin/evaluations/<round_key>")
+@login_required(role="admin")
+def admin_evaluations(round_key):
+    if round_key not in EVALUATION_LEVEL_KEYS:
+        flash("Invalid evaluation round.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    db = get_db()
+    selected_round = round_key
+    selected_round_info = next(
+        level for level in EVALUATION_LEVELS if level["key"] == round_key
+    )
+    return render_template(
+        "admin_evaluations.html",
+        results=_round_results(db, round_key),
+        evaluation_levels=EVALUATION_LEVELS,
+        selected_round=selected_round,
+        selected_round_info=selected_round_info,
     )
 
 
@@ -396,7 +411,7 @@ def admin_update_round_status(registration_id):
         return redirect(url_for("admin_dashboard"))
     if status not in {"pending", "qualified", "not_qualified"}:
         flash("Invalid round status.", "error")
-        return redirect(url_for("admin_dashboard", round=round_key))
+        return redirect(url_for("admin_evaluations", round_key=round_key))
 
     reg = db.execute("SELECT id, registration_number FROM registrations WHERE id = ?", (registration_id,)).fetchone()
     if not reg:
