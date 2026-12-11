@@ -114,11 +114,12 @@ class DeploymentTests(unittest.TestCase):
             "school_name": SCHOOL_OPTIONS[district][state][0],
             "leader_name": "Private leader",
             "leader_class": "8",
-            "leader_gender": "Prefer not to say",
+            "leader_gender": "Boy",
             "leader_contact": "private-contact",
             "leader_email": "private@example.invalid",
             "member_2_name": "Private member",
             "member_2_class": "8",
+            "member_2_gender": "Girl",
         }, client=client)
 
     def create_judge(self):
@@ -220,6 +221,16 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.rows("SELECT username FROM users WHERE role = 'judge'"), [])
         self.assertEqual(self.client.get("/healthz").json, {"status": "ok"})
 
+    def test_public_pages_use_nirmaan_national_school_hackathon_title(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"<h1>Nirmaan National School Hackathon</h1>", response.data)
+        self.assertIn(
+            b"<title>Nirmaan National School Hackathon - Home</title>",
+            response.data,
+        )
+        self.assertNotIn(b"Hackathon for School Students", response.data)
+
     def test_admin_settings_save_clear_and_publish(self):
         self.login()
         response = self.post("/admin/settings/deadline", {
@@ -250,6 +261,22 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn(b">Solo</div>", dashboard.data)
         self.assertIn(b"Total registrations", dashboard.data)
         self.assertIn(b"Group", dashboard.data)
+        self.assertIn(b'aria-label="Admin panel navigation"', dashboard.data)
+        self.assertIn(b">Manage Judges</a>", dashboard.data)
+        self.assertIn(b">Public Site</a>", dashboard.data)
+        self.assertNotIn(b'class="hero"', dashboard.data)
+
+    def test_judge_panel_has_round_navigation_without_hero(self):
+        self.create_judge()
+        judge = app.test_client()
+        self.login(judge, role="judge", password=JUDGE_PASSWORD)
+        dashboard = judge.get("/judge")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b'aria-label="Judge panel navigation"', dashboard.data)
+        self.assertIn(b">Dashboard</a>", dashboard.data)
+        self.assertIn(b">School Round</a>", dashboard.data)
+        self.assertIn(b">Online Screening</a>", dashboard.data)
+        self.assertNotIn(b'class="hero"', dashboard.data)
 
     def test_concurrent_registrations_have_unique_numbers_and_complete_teams(self):
         count = 8
@@ -269,6 +296,40 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len({row[0] for row in registrations}), count)
         self.assertEqual(len(self.rows("SELECT * FROM team_members")), count)
         self.assertEqual(len(self.rows("SELECT * FROM registration_rounds")), count)
+
+    def test_registration_requires_boy_or_girl_for_every_team_member(self):
+        district = next(iter(SCHOOL_OPTIONS))
+        state = next(iter(SCHOOL_OPTIONS[district]))
+        data = {
+            "team_type": "group",
+            "project_type": "Buildathon",
+            "track": TRACKS[0]["name"],
+            "problem_title": "Gender test",
+            "problem_description": "Gender test description",
+            "district_name": district,
+            "state_name": state,
+            "school_name": SCHOOL_OPTIONS[district][state][0],
+            "leader_name": "Leader",
+            "leader_class": "8",
+            "leader_gender": "Boy",
+            "leader_contact": "leader-contact",
+            "leader_email": "leader@example.invalid",
+            "member_2_name": "Member",
+            "member_2_class": "8",
+        }
+
+        response = self.post("/register", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"please provide name, class, and gender", response.data)
+        self.assertEqual(self.rows("SELECT * FROM registrations"), [])
+
+        data["member_2_gender"] = "Girl"
+        response = self.post("/register", data)
+        self.assertEqual(response.status_code, 302)
+        member = self.rows(
+            "SELECT member_name, member_class, member_gender FROM team_members"
+        )[0]
+        self.assertEqual(tuple(member), ("Member", "8", "Girl"))
 
     def test_registration_failure_rolls_back_whole_team(self):
         self.execute(

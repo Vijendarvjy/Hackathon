@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Manage Participants - {{ registration.registration_number }}{% endblock %}
+{% block body_class %}panel-page admin-panel{% endblock %}
+{% block header_class %} panel-header{% endblock %}
 {% block content %}
   <section class="section">
     <h2>Manage Participants</h2>
@@ -32,7 +34,7 @@
         <div class="field">
           <label for="leader_gender">Gender *</label>
           <select id="leader_gender" name="leader_gender" required>
-            {% for gender in ['Male', 'Female', 'Other', 'Prefer not to say'] %}
+            {% for gender in ['Boy', 'Girl'] %}
               <option value="{{ gender }}" {% if registration.leader_gender == gender %}selected{% endif %}>{{ gender }}</option>
             {% endfor %}
           </select>
@@ -62,12 +64,12 @@
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Member name</th><th>Class / Grade</th><th>Actions</th></tr>
+          <tr><th>Member name</th><th>Class / Grade</th><th>Gender</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {% for member in members %}
             <tr>
-              <td colspan="3">
+              <td colspan="4">
                 <div class="inline" style="align-items:flex-end;">
                   <form method="post" action="{{ url_for('admin_update_team_member', registration_id=registration.id, member_id=member.id) }}" class="inline" style="flex:1;">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -79,6 +81,15 @@
                       <label for="member-class-{{ member.id }}">Class / Grade</label>
                       <input id="member-class-{{ member.id }}" name="member_class" type="text" value="{{ member.member_class }}" required>
                     </div>
+                    <div class="field">
+                      <label for="member-gender-{{ member.id }}">Gender</label>
+                      <select id="member-gender-{{ member.id }}" name="member_gender" required>
+                        <option value="">-- Select gender --</option>
+                        {% for gender in ['Boy', 'Girl'] %}
+                          <option value="{{ gender }}" {% if member.member_gender == gender %}selected{% endif %}>{{ gender }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
                     <button type="submit" class="btn small">Save</button>
                   </form>
                   <form method="post" action="{{ url_for('admin_delete_team_member', registration_id=registration.id, member_id=member.id) }}" onsubmit="return confirm('Remove this team member?');">
@@ -89,7 +100,7 @@
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="3" class="muted">No additional team members yet.</td></tr>
+            <tr><td colspan="4" class="muted">No additional team members yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -106,6 +117,14 @@
         <div class="field">
           <label for="new-member-class">Class / Grade *</label>
           <input id="new-member-class" name="member_class" type="text" required>
+        </div>
+        <div class="field">
+          <label for="new-member-gender">Gender *</label>
+          <select id="new-member-gender" name="member_gender" required>
+            <option value="">-- Select gender --</option>
+            <option value="Boy">Boy</option>
+            <option value="Girl">Girl</option>
+          </select>
         </div>
       </div>
       <button type="submit" class="btn">Add Member</button>

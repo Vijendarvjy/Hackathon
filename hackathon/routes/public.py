@@ -117,7 +117,7 @@ def register():
             errors.append("Leader/student class is required.")
         elif category is None:
             errors.append("Class/grade must be from 6 to 9.")
-        if leader_gender not in {"Male", "Female", "Other", "Prefer not to say"}:
+        if leader_gender not in {"Boy", "Girl"}:
             errors.append("Please select a valid gender.")
         if not leader_contact:
             errors.append("Contact number is required.")
@@ -134,11 +134,14 @@ def register():
         for i in sorted(member_indices):
             name = (request.form.get(f"member_{i}_name") or "").strip()
             cls = (request.form.get(f"member_{i}_class") or "").strip()
-            if name or cls:
-                if not name or not cls:
-                    errors.append(f"Member {i}: please provide both name and class, or leave both blank.")
+            gender = (request.form.get(f"member_{i}_gender") or "").strip()
+            if name or cls or gender:
+                if not name or not cls or gender not in {"Boy", "Girl"}:
+                    errors.append(
+                        f"Member {i}: please provide name, class, and gender, or leave all three blank."
+                    )
                 else:
-                    members.append((name, cls))
+                    members.append((name, cls, gender))
         if len(members) < 1:
             errors.append("A group must include at least 2 students in total.")
         elif len(members) > 3:
@@ -181,10 +184,12 @@ def register():
                 ),
             )
             reg_id = cur.lastrowid
-            for m_name, m_class in members:
+            for m_name, m_class, m_gender in members:
                 db.execute(
-                    "INSERT INTO team_members (registration_id, member_name, member_class) VALUES (?, ?, ?)",
-                    (reg_id, m_name, m_class),
+                    "INSERT INTO team_members "
+                    "(registration_id, member_name, member_class, member_gender) "
+                    "VALUES (?, ?, ?, ?)",
+                    (reg_id, m_name, m_class, m_gender),
                 )
             db.execute(
                 "INSERT OR IGNORE INTO registration_rounds (registration_id, round, status, updated_at) VALUES (?, ?, 'pending', ?)",
@@ -217,7 +222,8 @@ def register_success(reg_no):
         flash("Registration not found.", "error")
         return redirect(url_for("index"))
     members = db.execute(
-        "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+        "SELECT member_name, member_class, member_gender "
+        "FROM team_members WHERE registration_id = ? ORDER BY id",
         (reg["id"],),
     ).fetchall()
     return render_template(

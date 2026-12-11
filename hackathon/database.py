@@ -92,6 +92,7 @@ def init_db():
             registration_id INTEGER NOT NULL,
             member_name TEXT NOT NULL,
             member_class TEXT NOT NULL,
+            member_gender TEXT NOT NULL DEFAULT '',
             FOREIGN KEY(registration_id) REFERENCES registrations(id) ON DELETE CASCADE
         );
 
@@ -132,6 +133,17 @@ def init_db():
         db.execute(
             "ALTER TABLE registrations ADD COLUMN leader_gender TEXT NOT NULL DEFAULT 'Prefer not to say'"
         )
+    db.execute(
+        """
+        UPDATE registrations
+        SET leader_gender = CASE
+            WHEN leader_gender = 'Male' THEN 'Boy'
+            WHEN leader_gender = 'Female' THEN 'Girl'
+            ELSE ''
+        END
+        WHERE leader_gender NOT IN ('Boy', 'Girl')
+        """
+    )
     if "category" not in registration_columns:
         db.execute(
             "ALTER TABLE registrations ADD COLUMN category TEXT NOT NULL DEFAULT 'Junior'"
@@ -145,6 +157,14 @@ def init_db():
                     "UPDATE registrations SET category = ? WHERE id = ?",
                     (category, registration["id"]),
                 )
+
+    team_member_columns = {
+        row["name"] for row in db.execute("PRAGMA table_info(team_members)").fetchall()
+    }
+    if "member_gender" not in team_member_columns:
+        db.execute(
+            "ALTER TABLE team_members ADD COLUMN member_gender TEXT NOT NULL DEFAULT ''"
+        )
 
     # Keep historical scores intact, but require re-evaluation under the weighted criteria.
     eval_columns = {

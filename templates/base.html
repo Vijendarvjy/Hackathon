@@ -3,30 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Hackathon{% endblock %}</title>
+  <title>{% block title %}Nirmaan National School Hackathon{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/nirmaan-logo.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-  <header class="site-header">
+<body class="{% block body_class %}{% endblock %}">
+  <header class="site-header{% block header_class %}{% endblock %}">
     <div class="container header-inner">
       <div class="brand">
         <a href="{{ url_for('index') }}" aria-label="Home">
           <img src="{{ url_for('static', filename='images/nirmaan-logo.png') }}" alt="Nirmaan logo" class="site-logo">
         </a>
         <div class="brand-text">
-          <h1>Hackathon for School Students</h1>
+          <h1>Nirmaan National School Hackathon</h1>
           <p class="tagline">{{ theme_title }}</p>
         </div>
       </div>
-      <nav>
+      <nav aria-label="{% if current_user and current_user.role in ['admin', 'judge'] %}{{ current_user.role|capitalize }} panel{% else %}Main{% endif %} navigation">
         {% if current_user and current_user.role == 'admin' %}
+          <a href="{{ url_for('admin_dashboard') }}" class="{% if request.endpoint == 'admin_dashboard' %}active{% endif %}">Dashboard</a>
+          <a href="{{ url_for('admin_judges') }}" class="{% if request.endpoint == 'admin_judges' %}active{% endif %}">Manage Judges</a>
+          <a href="{{ url_for('index') }}">Public Site</a>
           <form method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="nav-logout">Logout</button>
           </form>
         {% elif current_user and current_user.role == 'judge' %}
-          <a href="{{ url_for('judge_dashboard') }}">Judge Panel</a>
+          <a href="{{ url_for('judge_dashboard') }}" class="{% if request.endpoint == 'judge_dashboard' and not request.args.get('round') %}active{% endif %}">Dashboard</a>
+          {% for level in evaluation_levels %}
+            <a
+              href="{{ url_for('judge_dashboard', round=level.key) }}"
+              class="{% if request.endpoint == 'judge_dashboard' and request.args.get('round') == level.key %}active{% endif %}"
+            >{{ level.short_label }}</a>
+          {% endfor %}
           <form method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="nav-logout">Logout</button>

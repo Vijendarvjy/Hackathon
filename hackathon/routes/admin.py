@@ -76,7 +76,8 @@ def admin_manage_team(registration_id):
         return redirect(url_for("admin_dashboard"))
 
     members = db.execute(
-        "SELECT id, member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+        "SELECT id, member_name, member_class, member_gender "
+        "FROM team_members WHERE registration_id = ? ORDER BY id",
         (registration_id,),
     ).fetchall()
     return render_template(
@@ -109,7 +110,7 @@ def admin_update_team_leader(registration_id):
         not leader_name
         or not leader_class
         or category is None
-        or leader_gender not in {"Male", "Female", "Other", "Prefer not to say"}
+        or leader_gender not in {"Boy", "Girl"}
         or not school_name
         or not leader_contact
         or not leader_email
@@ -161,13 +162,16 @@ def admin_add_team_member(registration_id):
 
     member_name = (request.form.get("member_name") or "").strip()
     member_class = (request.form.get("member_class") or "").strip()
-    if not member_name or not member_class:
-        flash("Member name and class are required.", "error")
+    member_gender = (request.form.get("member_gender") or "").strip()
+    if not member_name or not member_class or member_gender not in {"Boy", "Girl"}:
+        flash("Member name, class, and gender are required.", "error")
         return redirect(url_for("admin_manage_team", registration_id=registration_id))
 
     db.execute(
-        "INSERT INTO team_members (registration_id, member_name, member_class) VALUES (?, ?, ?)",
-        (registration_id, member_name, member_class),
+        "INSERT INTO team_members "
+        "(registration_id, member_name, member_class, member_gender) "
+        "VALUES (?, ?, ?, ?)",
+        (registration_id, member_name, member_class, member_gender),
     )
     db.execute(
         "UPDATE registrations SET team_type = 'group' WHERE id = ?",
@@ -198,13 +202,16 @@ def admin_update_team_member(registration_id, member_id):
 
     member_name = (request.form.get("member_name") or "").strip()
     member_class = (request.form.get("member_class") or "").strip()
-    if not member_name or not member_class:
-        flash("Member name and class are required.", "error")
+    member_gender = (request.form.get("member_gender") or "").strip()
+    if not member_name or not member_class or member_gender not in {"Boy", "Girl"}:
+        flash("Member name, class, and gender are required.", "error")
         return redirect(url_for("admin_manage_team", registration_id=registration_id))
 
     db.execute(
-        "UPDATE team_members SET member_name = ?, member_class = ? WHERE id = ? AND registration_id = ?",
-        (member_name, member_class, member_id, registration_id),
+        "UPDATE team_members "
+        "SET member_name = ?, member_class = ?, member_gender = ? "
+        "WHERE id = ? AND registration_id = ?",
+        (member_name, member_class, member_gender, member_id, registration_id),
     )
     db.commit()
     flash(f"Team member '{member_name}' updated.", "success")
@@ -264,7 +271,8 @@ def admin_dashboard():
     members_by_reg = {}
     for r in registrations:
         members_by_reg[r["id"]] = db.execute(
-            "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+            "SELECT member_name, member_class, member_gender "
+            "FROM team_members WHERE registration_id = ? ORDER BY id",
             (r["id"],),
         ).fetchall()
 
@@ -490,11 +498,13 @@ def _registration_export_rows(db, filters):
     rows = []
     for reg in registrations:
         members = db.execute(
-            "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+            "SELECT member_name, member_class, member_gender "
+            "FROM team_members WHERE registration_id = ? ORDER BY id",
             (reg["id"],),
         ).fetchall()
         members_text = "; ".join(
-            f"{m['member_name']} (Class {m['member_class']})" for m in members
+            f"{m['member_name']} (Class {m['member_class']}, Gender: {m['member_gender'] or 'Not set'})"
+            for m in members
         )
         round_statuses = []
         for level in EVALUATION_LEVELS:

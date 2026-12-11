@@ -38,7 +38,8 @@ def judge_dashboard():
     members_by_reg = {}
     for r in rows:
         members_by_reg[r["id"]] = db.execute(
-            "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+            "SELECT member_name, member_class, member_gender "
+            "FROM team_members WHERE registration_id = ? ORDER BY id",
             (r["id"],),
         ).fetchall()
 
@@ -84,7 +85,8 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
         return redirect(url_for("judge_dashboard"))
 
     members = db.execute(
-        "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+        "SELECT member_name, member_class, member_gender "
+        "FROM team_members WHERE registration_id = ? ORDER BY id",
         (registration_id,),
     ).fetchall()
     existing = db.execute(
