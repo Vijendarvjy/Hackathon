@@ -38,7 +38,8 @@ def judge_dashboard():
     members_by_reg = {}
     for r in rows:
         members_by_reg[r["id"]] = db.execute(
-            "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+            "SELECT member_name, member_class, member_gender "
+            "FROM team_members WHERE registration_id = ? ORDER BY id",
             (r["id"],),
         ).fetchall()
 
@@ -83,8 +84,20 @@ def evaluate(registration_id, round_key=DEFAULT_EVALUATION_LEVEL):
         flash("Registration not found.", "error")
         return redirect(url_for("judge_dashboard"))
 
+    round_entry = db.execute(
+        """
+        SELECT status FROM registration_rounds
+        WHERE registration_id = ? AND round = ?
+        """,
+        (registration_id, round_key),
+    ).fetchone()
+    if not round_entry or round_entry["status"] == "not_qualified":
+        flash("This team is not available in the selected evaluation round.", "error")
+        return redirect(url_for("judge_dashboard", round=round_key))
+
     members = db.execute(
-        "SELECT member_name, member_class FROM team_members WHERE registration_id = ? ORDER BY id",
+        "SELECT member_name, member_class, member_gender "
+        "FROM team_members WHERE registration_id = ? ORDER BY id",
         (registration_id,),
     ).fetchall()
     existing = db.execute(

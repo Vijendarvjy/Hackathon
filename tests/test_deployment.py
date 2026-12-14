@@ -114,11 +114,12 @@ class DeploymentTests(unittest.TestCase):
             "school_name": SCHOOL_OPTIONS[district][state][0],
             "leader_name": "Private leader",
             "leader_class": "8",
-            "leader_gender": "Prefer not to say",
+            "leader_gender": "Boy",
             "leader_contact": "private-contact",
             "leader_email": "private@example.invalid",
             "member_2_name": "Private member",
             "member_2_class": "8",
+            "member_2_gender": "Girl",
         }, client=client)
 
     def create_judge(self):
@@ -220,6 +221,16 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.rows("SELECT username FROM users WHERE role = 'judge'"), [])
         self.assertEqual(self.client.get("/healthz").json, {"status": "ok"})
 
+    def test_public_pages_use_nirmaan_national_school_hackathon_title(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"<h1>Nirmaan National School Hackathon</h1>", response.data)
+        self.assertIn(
+            b"<title>Nirmaan National School Hackathon - Home</title>",
+            response.data,
+        )
+        self.assertNotIn(b"Hackathon for School Students", response.data)
+
     def test_admin_settings_save_clear_and_publish(self):
         self.login()
         response = self.post("/admin/settings/deadline", {
@@ -250,6 +261,40 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn(b">Solo</div>", dashboard.data)
         self.assertIn(b"Total registrations", dashboard.data)
         self.assertIn(b"Group", dashboard.data)
+        self.assertIn(b'aria-label="Admin panel navigation"', dashboard.data)
+        self.assertIn(b">Manage Judges</a>", dashboard.data)
+        self.assertIn(b">Public Site</a>", dashboard.data)
+        self.assertNotIn(b'class="hero"', dashboard.data)
+
+    def test_admin_dashboard_separates_registration_and_evaluation_views(self):
+        self.login()
+        dashboard = self.client.get("/admin")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b"Evaluation Tracking", dashboard.data)
+        self.assertIn(b"All Registrations", dashboard.data)
+        self.assertNotIn(b"Evaluation Results", dashboard.data)
+
+        for level in ("school", "online_screening", "regional_finals", "national_finals"):
+            with self.subTest(level=level):
+                response = self.client.get(f"/admin/evaluations/{level}")
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"Evaluation tracking", response.data)
+                self.assertIn(b"compact-evaluations", response.data)
+                self.assertIn(b"No teams are currently in this round.", response.data)
+
+        self.assertEqual(self.client.get("/admin/evaluations/invalid").status_code, 302)
+
+    def test_judge_panel_has_round_navigation_without_hero(self):
+        self.create_judge()
+        judge = app.test_client()
+        self.login(judge, role="judge", password=JUDGE_PASSWORD)
+        dashboard = judge.get("/judge")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b'aria-label="Judge panel navigation"', dashboard.data)
+        self.assertIn(b">Dashboard</a>", dashboard.data)
+        self.assertIn(b">School Round</a>", dashboard.data)
+        self.assertIn(b">Online Screening</a>", dashboard.data)
+        self.assertNotIn(b'class="hero"', dashboard.data)
 
     def test_concurrent_registrations_have_unique_numbers_and_complete_teams(self):
         count = 8
@@ -269,6 +314,223 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len({row[0] for row in registrations}), count)
         self.assertEqual(len(self.rows("SELECT * FROM team_members")), count)
         self.assertEqual(len(self.rows("SELECT * FROM registration_rounds")), count)
+
+    def test_registration_requires_boy_or_girl_for_every_team_member(self):
+        district = next(iter(SCHOOL_OPTIONS))
+        state = next(iter(SCHOOL_OPTIONS[district]))
+        data = {
+            "team_type": "group",
+            "project_type": "Buildathon",
+            "track": TRACKS[0]["name"],
+            "problem_title": "Gender test",
+            "problem_description": "Gender test description",
+            "district_name": district,
+            "state_name": state,
+            "school_name": SCHOOL_OPTIONS[district][state][0],
+            "leader_name": "Leader",
+            "leader_class": "8",
+            "leader_gender": "Boy",
+            "leader_contact": "leader-contact",
+            "leader_email": "leader@example.invalid",
+            "member_2_name": "Member",
+            "member_2_class": "8",
+        }
+
+        response = self.post("/register", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"please provide name, class, and gender", response.data)
+        self.assertEqual(self.rows("SELECT * FROM registrations"), [])
+
+        data["member_2_gender"] = "Girl"
+        response = self.post("/register", data)
+        self.assertEqual(response.status_code, 302)
+        member = self.rows(
+            "SELECT member_name, member_class, member_gender FROM team_members"
+        )[0]
+        self.assertEqual(tuple(member), ("Member", "8", "Girl"))
+
+    def test_registration_rejects_invalid_choices_and_out_of_range_class(self):
+        district = next(iter(SCHOOL_OPTIONS))
+        state = next(iter(SCHOOL_OPTIONS[district]))
+        data = {
+            "project_type": "Invalid",
+            "track": "Invalid",
+            "problem_title": "Invalid form",
+            "problem_description": "Invalid form description",
+            "district_name": district,
+            "state_name": state,
+            "school_name": SCHOOL_OPTIONS[district][state][0],
+            "leader_name": "Leader",
+            "leader_class": "5",
+            "leader_gender": "Other",
+            "leader_contact": "contact",
+            "leader_email": "leader@example.invalid",
+            "member_2_name": "Member",
+            "member_2_class": "8",
+            "member_2_gender": "Girl",
+        }
+
+        response = self.post("/register", data)
+        self.assertEqual(response.status_code, 200)
+        for message in (
+            b"valid project type",
+            b"valid track",
+            b"Class/grade must be from 6 to 9",
+            b"valid gender",
+        ):
+            self.assertIn(message, response.data)
+        self.assertEqual(self.rows("SELECT * FROM registrations"), [])
+
+        data.update({
+            "project_type": "Buildathon",
+            "track": TRACKS[0]["name"],
+            "leader_class": "8",
+            "leader_gender": "Boy",
+            "district_name": "Invalid",
+            "state_name": "Invalid",
+            "school_name": "Invalid",
+        })
+        response = self.post("/register", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"valid district", response.data)
+        self.assertIn(b"valid state", response.data)
+        self.assertIn(b"valid school", response.data)
+        self.assertEqual(self.rows("SELECT * FROM registrations"), [])
+
+    def test_admin_team_management_updates_and_enforces_group_limits(self):
+        self.register()
+        self.login()
+
+        response = self.post("/admin/registrations/1/team/leader", {
+            "leader_name": "Updated Leader",
+            "leader_class": "9",
+            "leader_gender": "Girl",
+            "school_name": "Updated School",
+            "leader_contact": "updated-contact",
+            "leader_email": "updated@example.invalid",
+        })
+        self.assertEqual(response.status_code, 302)
+        leader = self.rows(
+            "SELECT leader_name, leader_class, category, leader_gender, school_name "
+            "FROM registrations"
+        )[0]
+        self.assertEqual(tuple(leader), ("Updated Leader", "9", "Senior", "Girl", "Updated School"))
+
+        for index, gender in ((1, "Boy"), (2, "Girl")):
+            response = self.post("/admin/registrations/1/team/members", {
+                "member_name": f"Member {index}",
+                "member_class": "7",
+                "member_gender": gender,
+            })
+            self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM team_members")[0][0], 3)
+
+        response = self.post("/admin/registrations/1/team/members", {
+            "member_name": "Overflow",
+            "member_class": "7",
+            "member_gender": "Girl",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM team_members")[0][0], 3)
+
+        member_id = self.rows(
+            "SELECT id FROM team_members WHERE member_name = 'Member 1'"
+        )[0][0]
+        response = self.post(
+            f"/admin/registrations/1/team/members/{member_id}/update",
+            {
+                "member_name": "Updated Member",
+                "member_class": "6",
+                "member_gender": "Girl",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            tuple(self.rows(
+                "SELECT member_name, member_class, member_gender "
+                "FROM team_members WHERE id = ?",
+                (member_id,),
+            )[0]),
+            ("Updated Member", "6", "Girl"),
+        )
+
+        response = self.post(
+            f"/admin/registrations/1/team/members/{member_id}/delete"
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM team_members")[0][0], 2)
+
+    def test_round_progression_and_invalid_status_updates(self):
+        self.register()
+        self.login()
+
+        response = self.post("/admin/registrations/1/round-status", {
+            "round": "school",
+            "status": "qualified",
+        })
+        self.assertEqual(response.status_code, 302)
+        statuses = {
+            row["round"]: row["status"]
+            for row in self.rows(
+                "SELECT round, status FROM registration_rounds WHERE registration_id = 1"
+            )
+        }
+        self.assertEqual(statuses, {"school": "qualified", "online_screening": "pending"})
+
+        response = self.post("/admin/registrations/1/round-status", {
+            "round": "school",
+            "status": "invalid",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.rows(
+                "SELECT status FROM registration_rounds "
+                "WHERE registration_id = 1 AND round = 'school'"
+            )[0][0],
+            "qualified",
+        )
+
+        response = self.post("/admin/registrations/1/round-status", {
+            "round": "invalid",
+            "status": "pending",
+        })
+        self.assertEqual(response.status_code, 302)
+
+    def test_admin_judge_update_delete_and_registration_export(self):
+        self.register()
+        self.login()
+        judge_id = self.create_judge()
+
+        response = self.post(f"/admin/judges/{judge_id}/update", {
+            "name": "Updated Judge",
+            "username": "updated-panel",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            tuple(self.rows(
+                "SELECT name, username FROM users WHERE id = ?", (judge_id,)
+            )[0]),
+            ("Updated Judge", "updated-panel"),
+        )
+
+        response = self.client.get("/admin/export/registrations.csv")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["Content-Type"],
+            "text/csv; charset=utf-8",
+        )
+        csv_text = response.data.decode("utf-8-sig")
+        self.assertIn("Registration Number", csv_text)
+        self.assertIn("Private project title", csv_text)
+        self.assertIn("Private member (Class 8, Gender: Girl)", csv_text)
+        self.assertIn("School Round Status", csv_text)
+
+        response = self.post(f"/admin/judges/{judge_id}/delete")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.rows("SELECT * FROM users WHERE id = ?", (judge_id,)),
+            [],
+        )
 
     def test_registration_failure_rolls_back_whole_team(self):
         self.execute(
@@ -373,6 +635,35 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(judge.get("/judge").status_code, 302)
         self.login(judge, "judge", replacement)
         self.assertEqual(judge.get("/judge").status_code, 200)
+
+    def test_judge_cannot_evaluate_round_team_has_not_entered(self):
+        self.register()
+        judge_id = self.create_judge()
+        judge = app.test_client()
+        self.login(judge, role="judge", password=JUDGE_PASSWORD)
+
+        response = judge.get("/judge/evaluate/1/online_screening")
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/judge?round=online_screening"))
+        self.assertEqual(
+            self.rows(
+                "SELECT COUNT(*) FROM evaluations WHERE judge_id = ?", (judge_id,)
+            )[0][0],
+            0,
+        )
+
+        response = self.post(
+            "/judge/evaluate/1/online_screening",
+            {parameter["key"]: parameter["weight"] for parameter in JUDGING_PARAMETERS},
+            client=judge,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.rows(
+                "SELECT COUNT(*) FROM evaluations WHERE judge_id = ?", (judge_id,)
+            )[0][0],
+            0,
+        )
 
     def test_login_throttle_persists_between_requests_and_expires(self):
         for _ in range(5):

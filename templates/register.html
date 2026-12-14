@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Student Registration - Hackathon{% endblock %}
+{% block title %}Student Registration - Nirmaan National School Hackathon{% endblock %}
 {% block content %}
   <section class="section">
     <h2>Student Registration</h2>
@@ -132,13 +132,12 @@
               </label>
             </div>
             <input type="hidden" id="category" name="category" value="{{ form.get('category', '') }}">
-            <div class="help">Automatically selected from the leader's class: 6–7 Junior, 8–9 Senior.</div>
           </div>
           <div class="field">
             <label for="leader_gender">Gender *</label>
             <select id="leader_gender" name="leader_gender" required>
               <option value="">-- Select gender --</option>
-              {% for gender in ['Male', 'Female', 'Other', 'Prefer not to say'] %}
+              {% for gender in ['Boy', 'Girl'] %}
                 <option value="{{ gender }}" {% if form.get('leader_gender') == gender %}selected{% endif %}>{{ gender }}</option>
               {% endfor %}
             </select>
@@ -163,12 +162,21 @@
           {% for i in member_indices %}
             <div class="inline member-row" data-index="{{ i }}">
               <div class="field">
-                <label for="member_{{ i }}_name">Member {{ loop.index }} name</label>
-                <input type="text" id="member_{{ i }}_name" name="member_{{ i }}_name" value="{{ form.get('member_' ~ i ~ '_name', '') }}">
+                <label for="member_{{ i }}_name">Member {{ loop.index }} name *</label>
+                <input type="text" id="member_{{ i }}_name" name="member_{{ i }}_name" value="{{ form.get('member_' ~ i ~ '_name', '') }}" required>
               </div>
               <div class="field">
-                <label for="member_{{ i }}_class">Member {{ loop.index }} class / grade</label>
-                <input type="text" id="member_{{ i }}_class" name="member_{{ i }}_class" value="{{ form.get('member_' ~ i ~ '_class', '') }}">
+                <label for="member_{{ i }}_class">Member {{ loop.index }} class / grade *</label>
+                <input type="text" id="member_{{ i }}_class" name="member_{{ i }}_class" value="{{ form.get('member_' ~ i ~ '_class', '') }}" required>
+              </div>
+              <div class="field">
+                <label for="member_{{ i }}_gender">Member {{ loop.index }} gender *</label>
+                <select id="member_{{ i }}_gender" name="member_{{ i }}_gender" required>
+                  <option value="">-- Select gender --</option>
+                  {% for gender in ['Boy', 'Girl'] %}
+                    <option value="{{ gender }}" {% if form.get('member_' ~ i ~ '_gender') == gender %}selected{% endif %}>{{ gender }}</option>
+                  {% endfor %}
+                </select>
               </div>
               <div class="field" style="flex:0 0 auto; align-self: flex-end;">
                 <button type="button" class="btn secondary small remove-member">Remove</button>
@@ -284,8 +292,9 @@
         var rows = container.querySelectorAll('.member-row');
         rows.forEach(function (row, idx) {
           var labels = row.querySelectorAll('label');
-          if (labels[0]) labels[0].textContent = 'Member ' + (idx + 1) + ' name';
-          if (labels[1]) labels[1].textContent = 'Member ' + (idx + 1) + ' class / grade';
+          if (labels[0]) labels[0].textContent = 'Member ' + (idx + 1) + ' name *';
+          if (labels[1]) labels[1].textContent = 'Member ' + (idx + 1) + ' class / grade *';
+          if (labels[2]) labels[2].textContent = 'Member ' + (idx + 1) + ' gender *';
         });
       }
 
@@ -296,12 +305,20 @@
         row.setAttribute('data-index', i);
         row.innerHTML =
           '<div class="field">' +
-            '<label for="member_' + i + '_name">Member name</label>' +
-            '<input type="text" id="member_' + i + '_name" name="member_' + i + '_name" value="">' +
+            '<label for="member_' + i + '_name">Member name *</label>' +
+            '<input type="text" id="member_' + i + '_name" name="member_' + i + '_name" value="" required>' +
           '</div>' +
           '<div class="field">' +
-            '<label for="member_' + i + '_class">Member class / grade</label>' +
-            '<input type="text" id="member_' + i + '_class" name="member_' + i + '_class" value="">' +
+            '<label for="member_' + i + '_class">Member class / grade *</label>' +
+            '<input type="text" id="member_' + i + '_class" name="member_' + i + '_class" value="" required>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label for="member_' + i + '_gender">Member gender *</label>' +
+            '<select id="member_' + i + '_gender" name="member_' + i + '_gender" required>' +
+              '<option value="">-- Select gender --</option>' +
+              '<option value="Boy">Boy</option>' +
+              '<option value="Girl">Girl</option>' +
+            '</select>' +
           '</div>' +
           '<div class="field" style="flex:0 0 auto; align-self: flex-end;">' +
             '<button type="button" class="btn secondary small remove-member">Remove</button>' +

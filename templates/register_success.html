@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Registration Successful - Hackathon{% endblock %}
+{% block title %}Registration Successful - Nirmaan National School Hackathon{% endblock %}
 {% block content %}
   <section class="hero">
     <h2>Registration Successful!</h2>
@@ -27,7 +27,7 @@
       <h4 style="margin-top:1rem;">Group Members</h4>
       <ul>
         {% for m in members %}
-          <li>{{ m.member_name }} (Class {{ m.member_class }})</li>
+          <li>{{ m.member_name }} (Class {{ m.member_class }}, Gender: {{ m.member_gender }})</li>
         {% endfor %}
       </ul>
     {% endif %}
